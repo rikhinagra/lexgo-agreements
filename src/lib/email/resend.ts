@@ -7,6 +7,8 @@ export type EmailInput = {
   subject: string;
   html: string;
   text: string;
+  /** Files to attach. The content is raw bytes, they are encoded here. */
+  attachments?: { filename: string; content: Uint8Array }[];
   /** Stops the same email being sent twice if a call is retried. */
   idempotencyKey?: string;
 };
@@ -53,6 +55,9 @@ export async function sendEmail(input: EmailInput): Promise<EmailResult> {
     subject: input.subject,
     html: input.html,
     text: input.text,
+    ...(input.attachments?.length
+      ? { attachments: input.attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content).toString("base64") })) }
+      : {}),
   };
 
   try {

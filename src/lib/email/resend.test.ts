@@ -19,6 +19,14 @@ function mockFetch(status: number, json: unknown) {
 }
 
 describe("sendEmail", () => {
+  it("attaches files as base64, and sends no attachments key when there are none", async () => {
+    const fn = mockFetch(200, { id: "abc" });
+    await sendEmail({ ...base, to: ["a@example.com"], attachments: [{ filename: "x.pdf", content: new Uint8Array([37, 80, 68, 70]) }] });
+    expect(JSON.parse(fn.mock.calls[0][1].body).attachments).toEqual([{ filename: "x.pdf", content: Buffer.from("%PDF").toString("base64") }]);
+    await sendEmail({ ...base, to: ["a@example.com"] });
+    expect(JSON.parse(fn.mock.calls[1][1].body).attachments).toBeUndefined();
+  });
+
   it("sends the right request and returns the id", async () => {
     const fn = mockFetch(200, { id: "abc123" });
     const r = await sendEmail({ ...base, to: ["Maria@Example.com "], cc: ["copy@example.com"], idempotencyKey: "k1" });

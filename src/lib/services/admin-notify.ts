@@ -5,6 +5,7 @@ import { adminQuestionEmail, adminSignedEmail } from "../email/templates";
 import { formatDay } from "../format";
 import { getNotifyRecipients } from "./admins";
 import { writeAudit } from "./audit";
+import type { SignedPdf } from "./mou-copy";
 
 function adminLink(mouId: string): string {
   const base = (process.env.APP_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -31,7 +32,7 @@ async function record(mouId: string, kind: "signed" | "question", ok: boolean, r
  * Tells the team a client has signed. It runs after the signing is saved, never throws,
  * and a failure here never affects the client.
  */
-export async function notifyAdminsOfSigning(mouId: string): Promise<void> {
+export async function notifyAdminsOfSigning(mouId: string, attachment?: SignedPdf | null): Promise<void> {
   try {
     const to = await getNotifyRecipients("sign");
     if (to.length === 0) return;
@@ -48,7 +49,12 @@ export async function notifyAdminsOfSigning(mouId: string): Promise<void> {
       monthlyTotal: formatCents(mou.agents * mou.rateCents),
       link: adminLink(mou.id),
     });
-    const result = await sendEmail({ to, ...mail, idempotencyKey: `admins-signed-${mou.id}` });
+    const result = await sendEmail({
+      to,
+      ...mail,
+      ...(attachment ? { attachments: [{ filename: attachment.filename, content: attachment.bytes }] } : {}),
+      idempotencyKey: `admins-signed-${mou.id}`,
+    });
     await record(mou.id, "signed", result.ok, to.length, result.ok ? undefined : result.error);
   } catch (e) {
     console.error("notifyAdminsOfSigning failed", e);

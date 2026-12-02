@@ -89,10 +89,10 @@ export function adminSignedEmail(input: {
   const subject = `${input.company} signed their MOU`;
   const html = shell(`
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escapeHtml(input.company)} signed</h1>
-<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">The client has signed the MOU. Here are the details.</p>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">The client has signed the MOU. Here are the details. The signed copy is attached as a PDF.</p>
 ${d.html}
 ${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
-  const text = [`${input.company} signed`, ``, `The client has signed the MOU. Here are the details.`, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
+  const text = [`${input.company} signed`, ``, `The client has signed the MOU. Here are the details. The signed copy is attached as a PDF.`, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
   return { subject, html, text };
 }
 
@@ -143,6 +143,28 @@ export function signCodeEmail(input: { company: string; code: string; minutes: n
     input.code,
     ``,
     `The code works for ${input.minutes} minutes. If you did not ask for it, you can ignore this email and nothing will be signed.`,
+    ``,
+    CLIENT_FOOTER,
+  ].join("\n");
+  return { subject, html, text };
+}
+
+/** Sent to the client (and the people copied) after signing, with the signed MOU attached. */
+export function signedCopyEmail(input: { company: string; signerName: string; startDate: string }) {
+  const subject = `Your signed agreement with LexGo Solutions`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">Thank you, your agreement is signed</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">${escapeHtml(input.signerName)} signed the Memorandum of Understanding for <strong>${escapeHtml(input.company)}</strong>. The service start date is <strong>${escapeHtml(input.startDate)}</strong>.</p>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">A copy of the signed agreement is attached as a PDF. Please keep it for your records.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">You can also open the signed copy any time from the link we sent you earlier.</p>`);
+  const text = [
+    `Thank you, your agreement is signed`,
+    ``,
+    `${input.signerName} signed the Memorandum of Understanding for ${input.company}. The service start date is ${input.startDate}.`,
+    ``,
+    `A copy of the signed agreement is attached as a PDF. Please keep it for your records.`,
+    ``,
+    `You can also open the signed copy any time from the link we sent you earlier.`,
     ``,
     CLIENT_FOOTER,
   ].join("\n");

@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { getRequestMeta } from "@/lib/auth/request";
-import { notifyAdminsOfQuestion, notifyAdminsOfSigning } from "@/lib/services/admin-notify";
+import { notifyAdminsOfQuestion } from "@/lib/services/admin-notify";
+import { afterSigning } from "@/lib/services/after-signing";
 import { askQuestion, signMou } from "@/lib/services/client-mou";
 import { sendSignCode } from "@/lib/services/sign-code-send";
 import { parseWith, questionSchema, signMouSchema, type FieldErrors } from "@/lib/validation/mou";
@@ -36,8 +37,8 @@ export async function signMouAction(token: string, _prev: ClientFormState, formD
     return { values, error: "Something went wrong and nothing was signed. Please try again." };
   }
   if (!result.ok) return { values, error: result.error };
-  // The team email is sent after the signing is saved. It never fails the signing.
-  await notifyAdminsOfSigning(result.value.mouId);
+  // The emails are sent after the signing is saved. They never fail the signing.
+  await afterSigning(result.value.mouId);
   // The page now shows the signed copy.
   redirect(`/mou/${token}`);
 }
