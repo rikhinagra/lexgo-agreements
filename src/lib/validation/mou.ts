@@ -136,7 +136,6 @@ export type SignMouInput = z.infer<typeof signMouSchema>;
 
 export const questionSchema = z.object({
   body: requiredText("Your question", 5, 2000),
-  replyEmail: emailField,
 });
 
 export type QuestionInput = z.infer<typeof questionSchema>;

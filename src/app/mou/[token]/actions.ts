@@ -58,7 +58,7 @@ export async function askQuestionAction(token: string, _prev: ClientFormState, f
       mouId: result.value.mouId,
       questionId: result.value.questionId,
       body: parsed.value.body,
-      replyEmail: parsed.value.replyEmail,
+      replyEmail: result.value.replyEmail,
     });
   } catch (e) {
     console.error("askQuestion failed", e);

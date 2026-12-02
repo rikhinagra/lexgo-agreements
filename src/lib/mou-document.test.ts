@@ -97,8 +97,7 @@ describe("signing and question forms", () => {
     expect(parseWith(signMouSchema, { ...good, signerEmail2: "two@example.com", signerPhone2: "555 987 6543" }).ok).toBe(true);
   });
   it("needs a real question and reply email", () => {
-    expect(parseWith(questionSchema, { body: "Can we add a third agent later?", replyEmail: "a@b.com" }).ok).toBe(true);
-    expect(parseWith(questionSchema, { body: "hi", replyEmail: "a@b.com" }).ok).toBe(false);
-    expect(parseWith(questionSchema, { body: "A proper question here", replyEmail: "nope" }).ok).toBe(false);
+    expect(parseWith(questionSchema, { body: "Can we add a third agent later?" }).ok).toBe(true);
+    expect(parseWith(questionSchema, { body: "hi" }).ok).toBe(false);
   });
 });

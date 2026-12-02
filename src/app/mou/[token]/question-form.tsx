@@ -13,7 +13,7 @@ export function QuestionForm({ token }: { token: string }) {
     return (
       <div className="flex items-start gap-3 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-900">
         <Icon name="checkCircle" className="mt-0.5 h-5 w-5 shrink-0" />
-        <p>Thank you. Your question has been sent to the LexGo team. They will reply to the email address you gave. You can keep this page open and sign when you are ready.</p>
+        <p>Thank you. Your question has been sent to the LexGo team. They will reply by email to the contact this agreement was sent to. You can keep this page open and sign when you are ready.</p>
       </div>
     );
   }
@@ -24,11 +24,6 @@ export function QuestionForm({ token }: { token: string }) {
         <label className="label" htmlFor="q-body">Your question</label>
         <textarea className="input min-h-28 resize-y" id="q-body" name="body" maxLength={2000} defaultValue={v.body ?? ""} required />
         {err.body?.[0] ? <p className="field-error">{err.body[0]}</p> : null}
-      </div>
-      <div>
-        <label className="label" htmlFor="q-email">Where should we reply?</label>
-        <input className="input" id="q-email" name="replyEmail" type="email" autoComplete="email" defaultValue={v.replyEmail ?? ""} placeholder="name@company.com" required />
-        {err.replyEmail?.[0] ? <p className="field-error">{err.replyEmail[0]}</p> : null}
       </div>
       {/* Hidden from people, bots tend to fill it in. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">

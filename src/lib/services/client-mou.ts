@@ -90,7 +90,7 @@ export async function askQuestion(
   input: QuestionInput,
   meta: ClientMeta,
   now = new Date(),
-): Promise<ServiceResult<{ mouId: string; questionId: string }>> {
+): Promise<ServiceResult<{ mouId: string; questionId: string; replyEmail: string }>> {
   const found = await lookupByToken(token, now);
   if (found.state !== "open") return { ok: false, error: "This link is no longer available." };
   const mou = found.mou;
@@ -111,7 +111,8 @@ export async function askQuestion(
 
   const questionId = await prisma.$transaction(async (tx) => {
     const q = await tx.question.create({
-      data: { mouId: mou.id, body: input.body, replyEmail: input.replyEmail, ip: meta.ip },
+      // The answer goes to the contact the MOU was sent to, so the client is not asked again.
+      data: { mouId: mou.id, body: input.body, replyEmail: mou.clientEmail, ip: meta.ip },
     });
     await writeAudit(tx, {
       actor: "client", action: "question.asked", entityType: "Mou", entityId: mou.id,
@@ -119,7 +120,7 @@ export async function askQuestion(
     });
     return q.id;
   });
-  return { ok: true, value: { mouId: mou.id, questionId } };
+  return { ok: true, value: { mouId: mou.id, questionId, replyEmail: mou.clientEmail } };
 }
 
 /**

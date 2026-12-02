@@ -145,13 +145,14 @@ describe("signMou", () => {
 });
 
 describe("askQuestion", () => {
-  const q = { body: "Can we add a third agent later?", replyEmail: "maria@example.com" };
+  const q = { body: "Can we add a third agent later?" };
   it("saves the question and writes an audit entry", async () => {
     const { mou, token } = await makeMou("q1");
     expect((await askQuestion(token, q, meta)).ok).toBe(true);
     const rows = await prisma.question.findMany({ where: { mouId: mou.id } });
     expect(rows).toHaveLength(1);
-    expect(rows[0].replyEmail).toBe("maria@example.com");
+    // The reply address is the one the MOU was sent to. The client is never asked for it.
+    expect(rows[0].replyEmail).toBe("client-q1@example.com");
     expect(rows[0].ip).toBe(meta.ip);
   });
   it("stops spam: limit per MOU per hour", async () => {

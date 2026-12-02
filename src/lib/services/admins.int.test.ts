@@ -171,10 +171,11 @@ describe("team emails", () => {
       if (!parsed.ok) throw new Error("bad");
       return createMou(parsed.value, { email: "zztest-actor@example.com", ip: null });
     })();
-    const r = await askQuestion(token, { body: "A real question here", replyEmail: "maria@example.com" }, meta);
+    const r = await askQuestion(token, { body: "A real question here" }, meta);
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.value.mouId).toBe(mou.id);
+      expect(r.value.replyEmail).toBe("client-ask@example.com");
       expect(await prisma.question.findUnique({ where: { id: r.value.questionId } })).not.toBeNull();
     }
   });
