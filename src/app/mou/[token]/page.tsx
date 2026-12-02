@@ -7,6 +7,7 @@ import { formatCents } from "@/lib/billing";
 import { formatDateTime, formatDay } from "@/lib/format";
 import { documentForMou, lookupByToken, recordView } from "@/lib/services/client-mou";
 import { QuestionForm } from "./question-form";
+import { maskEmail } from "@/lib/sign-code";
 import { SignForm } from "./sign-form";
 
 export const metadata: Metadata = {
@@ -127,7 +128,7 @@ export default async function ClientMouPage({ params }: { params: Promise<{ toke
                 <h2 className="font-display text-xl font-bold">Sign this agreement</h2>
                 <p className="text-sm text-slate">Fill in your details to sign for {mou.client.companyName}.</p>
               </div>
-              <SignForm token={token} company={mou.client.companyName} />
+              <SignForm token={token} company={mou.client.companyName} maskedTo={maskEmail(mou.clientEmail)} />
             </section>
             <section className="card min-w-0 space-y-4">
               <div>

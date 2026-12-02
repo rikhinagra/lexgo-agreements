@@ -1,10 +1,36 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { Icon, Spinner } from "@/components/icons";
-import { signMouAction, type ClientFormState } from "./actions";
+import { sendSignCodeAction, signMouAction, type ClientFormState, type CodeState } from "./actions";
 
-export function SignForm({ token, company }: { token: string; company: string }) {
+function CodeStep({ token, maskedTo, error }: { token: string; maskedTo: string; error?: string }) {
+  const [state, setState] = useState<CodeState>({});
+  const [pending, start] = useTransition();
+  const ask = () =>
+    start(async () => {
+      setState(await sendSignCodeAction(token));
+    });
+  return (
+    <div className="space-y-3 border-t border-navy/10 pt-5">
+      <div>
+        <label className="label" htmlFor="code">Email code</label>
+        <p className="mb-2 text-sm text-slate">To confirm it is you, we email a 6 digit code to <strong>{state.maskedTo ?? maskedTo}</strong>.</p>
+        <button type="button" className="btn-outline px-4 py-2 text-sm" onClick={ask} disabled={pending}>
+          {pending ? (<><Spinner /> Sending</>) : (<><Icon name="mail" className="h-4 w-4" /> {state.sent ? "Send a new code" : "Email me a code"}</>)}
+        </button>
+        {state.sent ? <p role="status" className="mt-2 text-sm text-green-800">Code sent to {state.maskedTo}. It works for 10 minutes. Please check your spam folder if you cannot find it.</p> : null}
+        {state.error ? <p role="alert" className="mt-2 text-sm text-red-800">{state.error}</p> : null}
+      </div>
+      <div>
+        <input className="input max-w-[11rem] text-center font-mono text-xl tracking-[0.3em]" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="000000" required />
+        {error ? <p className="field-error">{error}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+export function SignForm({ token, company, maskedTo }: { token: string; company: string; maskedTo: string }) {
   const [state, formAction, pending] = useActionState<ClientFormState, FormData>(signMouAction.bind(null, token), {});
   const v = state.values ?? {};
   const err = state.fieldErrors ?? {};
@@ -48,6 +74,8 @@ export function SignForm({ token, company }: { token: string; company: string })
         <input className="input font-display text-xl italic" id="signatureTyped" name="signatureTyped" autoComplete="off" defaultValue={v.signatureTyped ?? ""} required />
         {fieldError("signatureTyped")}
       </div>
+
+      <CodeStep token={token} maskedTo={maskedTo} error={err.code?.[0]} />
 
       <div>
         <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">

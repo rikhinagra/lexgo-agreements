@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getRequestMeta } from "@/lib/auth/request";
 import { notifyAdminsOfQuestion, notifyAdminsOfSigning } from "@/lib/services/admin-notify";
 import { askQuestion, signMou } from "@/lib/services/client-mou";
+import { sendSignCode } from "@/lib/services/sign-code-send";
 import { parseWith, questionSchema, signMouSchema, type FieldErrors } from "@/lib/validation/mou";
 
 export interface ClientFormState {
@@ -65,4 +66,23 @@ export async function askQuestionAction(token: string, _prev: ClientFormState, f
     return { values, error: "Your question could not be sent. Please try again." };
   }
   return { sent: true };
+}
+
+export interface CodeState {
+  sent?: boolean;
+  maskedTo?: string;
+  error?: string;
+}
+
+/** The client asks for the signing code. It is emailed to the contact the agreement was sent to. */
+export async function sendSignCodeAction(token: string): Promise<CodeState> {
+  const meta = await getRequestMeta();
+  try {
+    const r = await sendSignCode(token, meta.ip);
+    if (!r.ok) return { error: r.error };
+    return { sent: true, maskedTo: r.value.maskedTo };
+  } catch (e) {
+    console.error("sendSignCode failed", e);
+    return { error: "We could not send the code. Please try again in a moment." };
+  }
 }

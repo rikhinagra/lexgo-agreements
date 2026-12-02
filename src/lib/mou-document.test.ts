@@ -75,7 +75,7 @@ describe("copy emails", () => {
 describe("signing and question forms", () => {
   const good = {
     signerName: "Maria Lopez", signerTitle: "Owner", signerEmail1: "Maria@Example.com", signerPhone1: "+1 (555) 123-4567",
-    signerEmail2: "", signerPhone2: "", signatureTyped: "maria  lopez", agree: "on",
+    signerEmail2: "", signerPhone2: "", signatureTyped: "maria  lopez", agree: "on", code: "123456",
   };
   it("accepts a complete form, ignoring spacing and capitals in the typed name", () => {
     const r = parseWith(signMouSchema, good);

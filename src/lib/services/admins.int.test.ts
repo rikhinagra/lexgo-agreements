@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../db/client";
-import { cleanupTestData, makeTestAdmin, TEST_COMPANY_PREFIX, TEST_EMAIL_PREFIX } from "../testing/db-helpers";
+import { cleanupTestData, codeForToken, makeTestAdmin, TEST_COMPANY_PREFIX, TEST_EMAIL_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou, signMouSchema, parseWith } from "../validation/mou";
 import { createAdmin, getNotifyRecipients, listAdmins, updateAdmin } from "./admins";
 import { notifyAdminsOfQuestion, notifyAdminsOfSigning } from "./admin-notify";
@@ -110,9 +110,10 @@ async function signedMou(name: string) {
   if (!parsed.ok) throw new Error("bad");
   const { mou, token } = await createMou(parsed.value, { email: "zztest-actor@example.com", ip: null });
   void sendToClient;
+  const code = await codeForToken(token);
   const sign = parseWith(signMouSchema, {
     signerName: "Maria Lopez", signerTitle: "Owner", signerEmail1: "maria@example.com", signerPhone1: "555 123 4567",
-    signerEmail2: "", signerPhone2: "", signatureTyped: "Maria Lopez", agree: "on",
+    signerEmail2: "", signerPhone2: "", signatureTyped: "Maria Lopez", agree: "on", code,
   });
   if (!sign.ok) throw new Error("bad sign");
   const r = await signMou(token, sign.value, meta);

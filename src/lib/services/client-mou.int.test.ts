@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db/client";
-import { cleanupTestData, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
+import { cleanupTestData, codeForToken, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou, parseWith, signMouSchema } from "../validation/mou";
 import {
   askQuestion, documentForMou, lookupByToken, QUESTION_LIMIT_PER_IP_PER_HOUR, QUESTION_LIMIT_PER_MOU_PER_HOUR,
@@ -20,10 +20,10 @@ async function makeMou(name: string, cc: string[] = []) {
   return createMou(parsed.value, actor);
 }
 
-function signInput(name = "Maria Lopez") {
+function signInput(code: string, name = "Maria Lopez") {
   const r = parseWith(signMouSchema, {
     signerName: name, signerTitle: "Owner", signerEmail1: "maria@example.com", signerPhone1: "555 123 4567",
-    signerEmail2: "", signerPhone2: "", signatureTyped: name, agree: "on",
+    signerEmail2: "", signerPhone2: "", signatureTyped: name, agree: "on", code,
   });
   if (!r.ok) throw new Error(JSON.stringify(r.fieldErrors));
   return r.value;
@@ -86,7 +86,7 @@ describe("sendToClient", () => {
   });
   it("refuses once signed", async () => {
     const { mou, token } = await makeMou("sendsigned");
-    expect((await signMou(token, signInput(), meta)).ok).toBe(true);
+    expect((await signMou(token, signInput(await codeForToken(token)), meta)).ok).toBe(true);
     expect((await sendToClient(mou.id, actor)).ok).toBe(false);
   });
 });
@@ -96,7 +96,7 @@ describe("signMou", () => {
     const { mou, token } = await makeMou("sign");
     // 2026-11-04 03:30 UTC is still Nov 3 in Pacific time.
     const now = new Date("2026-11-04T03:30:00Z");
-    const r = await signMou(token, signInput(), meta, now);
+    const r = await signMou(token, signInput(await codeForToken(token)), meta, now);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.startDate).toBe("2026-11-03");
     const row = await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } });
@@ -114,8 +114,8 @@ describe("signMou", () => {
   });
   it("the link now shows the signed copy and a second signing is refused", async () => {
     const { token } = await makeMou("twice");
-    expect((await signMou(token, signInput(), meta)).ok).toBe(true);
-    const again = await signMou(token, signInput("Someone Else"), meta);
+    expect((await signMou(token, signInput(await codeForToken(token)), meta)).ok).toBe(true);
+    const again = await signMou(token, signInput(await codeForToken(token), "Someone Else"), meta);
     expect(again.ok).toBe(false);
     const found = await lookupByToken(token);
     expect(found.state).toBe("signed");
@@ -126,9 +126,10 @@ describe("signMou", () => {
   });
   it("two people signing at the same moment: exactly one wins", async () => {
     const { mou, token } = await makeMou("race");
+    const code = await codeForToken(token);
     const results = await Promise.all([
-      signMou(token, signInput("First Person"), meta),
-      signMou(token, signInput("Second Person"), meta),
+      signMou(token, signInput(code, "First Person"), meta),
+      signMou(token, signInput(code, "Second Person"), meta),
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     const logs = await prisma.auditLog.count({ where: { entityId: mou.id, action: "mou.signed" } });
@@ -136,11 +137,11 @@ describe("signMou", () => {
   });
   it("refuses an expired, cancelled or unknown link", async () => {
     const a = await makeMou("signexp");
-    expect((await signMou(a.token, signInput(), meta, new Date(Date.now() + 31 * 86_400_000))).ok).toBe(false);
+    expect((await signMou(a.token, signInput(await codeForToken(a.token)), meta, new Date(Date.now() + 31 * 86_400_000))).ok).toBe(false);
     const b = await makeMou("signcancel");
     await prisma.mou.update({ where: { id: b.mou.id }, data: { status: "CANCELLED", tokenRevokedAt: new Date() } });
-    expect((await signMou(b.token, signInput(), meta)).ok).toBe(false);
-    expect((await signMou("y".repeat(43), signInput(), meta)).ok).toBe(false);
+    expect((await signMou(b.token, signInput(await codeForToken(b.token)), meta)).ok).toBe(false);
+    expect((await signMou("y".repeat(43), signInput("123456"), meta)).ok).toBe(false);
   });
 });
 
@@ -179,7 +180,7 @@ describe("askQuestion", () => {
   });
   it("refuses questions after signing or on a bad link", async () => {
     const { token } = await makeMou("q3");
-    await signMou(token, signInput(), meta);
+    await signMou(token, signInput(await codeForToken(token)), meta);
     expect((await askQuestion(token, q, meta)).ok).toBe(false);
     expect((await askQuestion("z".repeat(43), q, meta)).ok).toBe(false);
   });

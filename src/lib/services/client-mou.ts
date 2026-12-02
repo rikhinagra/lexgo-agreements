@@ -5,9 +5,11 @@ import { formatDateTime } from "../format";
 import { buildMouDocument, hashDocument, TERMS_VERSION, type MouDocument } from "../mou-document";
 import type { Prisma } from "../../generated/prisma/client";
 import type { QuestionInput, SignMouInput } from "../validation/mou";
+import { cleanCode } from "../sign-code";
 import { writeAudit } from "./audit";
 import { PRE_SIGNING_STATUSES, type ServiceResult } from "./mou";
 import { getSettings } from "./settings";
+import { checkSignCode } from "./sign-code";
 
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -140,6 +142,10 @@ export async function signMou(
   const mou = found.mou;
   if (!PRE_SIGNING_STATUSES.includes(mou.status)) return { ok: false, error: "This link is no longer available." };
 
+  // The email code must be right before anything is signed.
+  const codeCheck = await checkSignCode(mou.id, cleanCode(input.code), now);
+  if (!codeCheck.ok) return { ok: false, error: codeCheck.error };
+
   const settings = await getSettings();
   const startDate = toBusinessDate(now, settings.businessTimezone);
   const doc = buildMouDocument({
@@ -166,7 +172,9 @@ export async function signMou(
 
   const startDbDate = new Date(Date.UTC(startDate.year, startDate.month - 1, startDate.day));
 
-  return prisma.$transaction(
+  const CODE_USED = "CODE_ALREADY_USED";
+  try {
+    return await prisma.$transaction(
     async (tx) => {
       const changed = await tx.mou.updateMany({
         where: {
@@ -188,6 +196,7 @@ export async function signMou(
           signerPhone2: input.signerPhone2,
           signerIp: meta.ip,
           signerUserAgent: meta.userAgent?.slice(0, 400) ?? null,
+          emailVerifiedAt: now,
           termsVersion: TERMS_VERSION,
           documentHash: hashDocument(doc),
           providerLegalName: settings.providerLegalName,
@@ -196,12 +205,18 @@ export async function signMou(
         },
       });
       if (changed.count !== 1) return { ok: false as const, error: "This MOU can no longer be signed." };
+      // The code can be used once. Using it up here means two signings can never share one code.
+      const used = await tx.signCode.updateMany({
+        where: { id: codeCheck.value.codeId, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (used.count !== 1) throw new Error(CODE_USED);
       await writeAudit(tx, {
         actor: "client",
         action: "mou.signed",
         entityType: "Mou",
         entityId: mou.id,
-        detail: { signer: input.signerName, email: input.signerEmail1, termsVersion: TERMS_VERSION },
+        detail: { signer: input.signerName, email: input.signerEmail1, termsVersion: TERMS_VERSION, emailCodeVerified: true },
         ip: meta.ip,
       });
       return {
@@ -210,5 +225,9 @@ export async function signMou(
       };
     },
     { maxWait: 15_000, timeout: 20_000 },
-  );
+    );
+  } catch (e) {
+    if (e instanceof Error && e.message === CODE_USED) return { ok: false, error: "Please ask for a new code. The old one has run out." };
+    throw e;
+  }
 }

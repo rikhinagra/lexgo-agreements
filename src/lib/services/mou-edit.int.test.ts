@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db/client";
-import { cleanupTestData, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
+import { cleanupTestData, codeForToken, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou, parseWith, signMouSchema } from "../validation/mou";
 import { lookupByToken, recordView, signMou } from "./client-mou";
 import { cancelMou, createMou, sendToClient, updateMou } from "./mou";
@@ -16,10 +16,10 @@ function form(name: string, extra: Record<string, unknown> = {}) {
   if (!r.ok) throw new Error(JSON.stringify(r.fieldErrors));
   return r.value;
 }
-const signInput = () => {
+const signInput = (code: string) => {
   const r = parseWith(signMouSchema, {
     signerName: "Maria Lopez", signerTitle: "Owner", signerEmail1: "maria@example.com", signerPhone1: "555 123 4567",
-    signerEmail2: "", signerPhone2: "", signatureTyped: "Maria Lopez", agree: "on",
+    signerEmail2: "", signerPhone2: "", signatureTyped: "Maria Lopez", agree: "on", code,
   });
   if (!r.ok) throw new Error("bad");
   return r.value;
@@ -96,7 +96,7 @@ describe("updateMou", () => {
     const signedMou = await createMou(form("locked"), actor);
     const sent = await sendToClient(signedMou.mou.id, actor);
     if (!sent.ok) throw new Error("send");
-    expect((await signMou(sent.value.token, signInput(), { ip: null, userAgent: null })).ok).toBe(true);
+    expect((await signMou(sent.value.token, signInput(await codeForToken(sent.value.token)), { ip: null, userAgent: null })).ok).toBe(true);
     const r1 = await updateMou(signedMou.mou.id, form("locked", { agents: "9" }), actor);
     expect(r1.ok).toBe(false);
     expect((await prisma.mou.findUniqueOrThrow({ where: { id: signedMou.mou.id } })).agents).toBe(2);
@@ -111,9 +111,10 @@ describe("updateMou", () => {
     const { mou } = await createMou(form("race"), actor);
     const sent = await sendToClient(mou.id, actor);
     if (!sent.ok) throw new Error("send");
+    const code = await codeForToken(sent.value.token);
     const [edit, sign] = await Promise.all([
       updateMou(mou.id, form("race", { agents: "7" }), actor),
-      signMou(sent.value.token, signInput(), { ip: null, userAgent: null }),
+      signMou(sent.value.token, signInput(code), { ip: null, userAgent: null }),
     ]);
     const row = await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } });
     if (sign.ok) {

@@ -126,3 +126,25 @@ ${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
   ].join("\n");
   return { subject, html, text };
 }
+
+/** Sent to the client when they ask for a signing code. */
+export function signCodeEmail(input: { company: string; code: string; minutes: number }) {
+  const subject = `Your signing code is ${input.code}`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">Your signing code</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">Type this code on the agreement page for <strong>${escapeHtml(input.company)}</strong> to confirm it is you.</p>
+<p style="margin:24px 0;font-size:34px;letter-spacing:.35em;font-weight:bold;font-family:'Courier New',monospace;">${escapeHtml(input.code)}</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">The code works for ${input.minutes} minutes. If you did not ask for it, you can ignore this email and nothing will be signed.</p>`);
+  const text = [
+    `Your signing code`,
+    ``,
+    `Type this code on the agreement page for ${input.company} to confirm it is you.`,
+    ``,
+    input.code,
+    ``,
+    `The code works for ${input.minutes} minutes. If you did not ask for it, you can ignore this email and nothing will be signed.`,
+    ``,
+    CLIENT_FOOTER,
+  ].join("\n");
+  return { subject, html, text };
+}

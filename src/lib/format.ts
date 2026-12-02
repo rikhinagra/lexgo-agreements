@@ -24,6 +24,8 @@ const ACTION_LABELS: Record<string, string> = {
   "mou.sent": "Sent to the client",
   "mou.emailed": "Email sent to the client",
   "mou.team_emailed": "Team notified by email",
+  "mou.code_sent": "Signing code emailed to client",
+  "mou.code_send_failed": "Signing code email failed",
   "mou.team_email_failed": "Email to the team failed",
   "admin.created": "Admin added",
   "admin.updated": "Admin changed",

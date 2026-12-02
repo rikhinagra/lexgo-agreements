@@ -124,6 +124,10 @@ export const signMouSchema = z
     signerPhone2: optional(phone("phone number")),
     signatureTyped: requiredText("Typed signature", 2, 120),
     agree: z.literal("on", { message: "Please tick the box to agree." }),
+    code: z
+      .string()
+      .transform((v) => v.replace(/\s+/g, ""))
+      .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digit code from your email.")),
   })
   .superRefine((data, ctx) => {
     const norm = (v: string) => v.replace(/\s+/g, " ").trim().toLowerCase();

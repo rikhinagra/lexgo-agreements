@@ -1,5 +1,7 @@
 import { prisma } from "../db/client";
 import { hashPassword } from "../auth/password";
+import { hashToken } from "../auth/token";
+import { createSignCode } from "../services/sign-code";
 
 /** Every row made by tests uses these prefixes, so cleanup can never touch real data. */
 export const TEST_COMPANY_PREFIX = "ZZTEST ";
@@ -26,6 +28,7 @@ export async function cleanupTestData() {
 
   await prisma.auditLog.deleteMany({ where: { entityType: "Mou", entityId: { in: mouIds } } });
   await prisma.invoice.deleteMany({ where: { mouId: { in: mouIds } } });
+  await prisma.signCode.deleteMany({ where: { mouId: { in: mouIds } } });
   await prisma.question.deleteMany({ where: { mouId: { in: mouIds } } });
   await prisma.agentChange.deleteMany({ where: { mouId: { in: mouIds } } });
   await prisma.mou.deleteMany({ where: { id: { in: mouIds } } });
@@ -38,4 +41,10 @@ export async function cleanupTestData() {
   const adminIds = admins.map((a) => a.id);
   await prisma.auditLog.deleteMany({ where: { entityType: "Admin", entityId: { in: adminIds } } });
   await prisma.admin.deleteMany({ where: { id: { in: adminIds } } }); // sessions cascade
+}
+
+/** Makes a signing code for the MOU behind this link, so a test can sign without a real email. */
+export async function codeForToken(token: string): Promise<string> {
+  const mou = await prisma.mou.findUniqueOrThrow({ where: { tokenHash: hashToken(token) } });
+  return (await createSignCode(mou, null)).code;
 }

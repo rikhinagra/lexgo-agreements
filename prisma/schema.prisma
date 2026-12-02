@@ -159,6 +159,7 @@ model Mou {
   questions Question[]
   invoices  Invoice[]
   changes   AgentChange[]
+  signCodes SignCode[]
 
   @@index([status])
   @@index([clientId])
@@ -174,6 +175,22 @@ model Question {
   createdAt  DateTime @default(now()) @db.Timestamptz
 
   @@index([mouId])
+}
+
+// A short code emailed to the client before signing. Only a hash of the code is stored.
+model SignCode {
+  id        String    @id @default(cuid())
+  mouId     String
+  mou       Mou       @relation(fields: [mouId], references: [id])
+  codeHash  String
+  sentTo    String
+  attempts  Int       @default(0)
+  expiresAt DateTime  @db.Timestamptz
+  usedAt    DateTime? @db.Timestamptz
+  ip        String?
+  createdAt DateTime  @default(now()) @db.Timestamptz
+
+  @@index([mouId, createdAt])
 }
 
 // Mid-contract change to the number of agents, with an effective calendar day.
