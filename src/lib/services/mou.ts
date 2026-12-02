@@ -249,10 +249,10 @@ export interface ListFilter {
   page?: number;
 }
 
-export const PAGE_SIZE = 25;
+export const PAGE_SIZE = 10;
 
 export async function listMous(filter: ListFilter = {}) {
-  const page = Math.max(1, Math.trunc(filter.page ?? 1));
+  const requested = Math.max(1, Math.trunc(filter.page ?? 1));
   const where: Prisma.MouWhereInput = {};
   if (filter.status) where.status = filter.status;
   const search = filter.search?.trim();
@@ -262,17 +262,18 @@ export async function listMous(filter: ListFilter = {}) {
       { clientEmail: { contains: search, mode: "insensitive" } },
     ];
   }
-  const [rows, total] = await Promise.all([
-    prisma.mou.findMany({
-      where,
-      include: { client: true },
-      orderBy: { createdAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
-    }),
-    prisma.mou.count({ where }),
-  ]);
-  return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  const total = await prisma.mou.count({ where });
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // A page number past the end (for example from an old link) shows the last page.
+  const page = Math.min(requested, pageCount);
+  const rows = await prisma.mou.findMany({
+    where,
+    include: { client: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * PAGE_SIZE,
+    take: PAGE_SIZE,
+  });
+  return { rows, total, page, pageCount };
 }
 
 export const HISTORY_PAGE_SIZE = 10;

@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/icons";
+import { Pagination } from "@/components/Pagination";
 import { SelectField } from "@/components/SelectField";
 import { StatusBadge } from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatCents } from "@/lib/billing";
 import { formatDate, initials } from "@/lib/format";
-import { displayStatus, getStatusCounts, listMous } from "@/lib/services/mou";
+import { displayStatus, getStatusCounts, listMous, PAGE_SIZE } from "@/lib/services/mou";
 import type { MouStatus } from "@/generated/prisma/client";
 
 export const metadata: Metadata = { title: "MOUs" };
@@ -161,14 +162,7 @@ export default async function MouListPage({ searchParams }: { searchParams: Sear
       </div>
 
       {rows.length > 0 ? (
-        <div className="flex items-center justify-between text-sm text-slate">
-          <span>{total} {total === 1 ? "MOU" : "MOUs"}</span>
-          <div className="flex items-center gap-4">
-            {current > 1 ? <Link className="inline-flex min-h-11 items-center gap-1 font-medium text-navy hover:underline" href={href({ page: String(current - 1) })}><Icon name="arrowLeft" className="h-4 w-4" /> Previous</Link> : null}
-            <span>Page {current} of {pageCount}</span>
-            {current < pageCount ? <Link className="inline-flex min-h-11 items-center gap-1 font-medium text-navy hover:underline" href={href({ page: String(current + 1) })}>Next <Icon name="arrowRight" className="h-4 w-4" /></Link> : null}
-          </div>
-        </div>
+        <Pagination current={current} pageCount={pageCount} total={total} pageSize={PAGE_SIZE} noun={["MOU", "MOUs"]} href={(p) => href({ page: p > 1 ? String(p) : undefined })} />
       ) : null}
     </div>
   );
