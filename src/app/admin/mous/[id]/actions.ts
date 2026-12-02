@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { getRequestMeta } from "@/lib/auth/request";
+import { formatDate } from "@/lib/format";
 import { toHistoryItem, type HistoryItem } from "@/lib/history-view";
 import { buildMouLink, cancelMou, getHistoryPage, sendToClient } from "@/lib/services/mou";
 import { emailMouInvite } from "@/lib/services/mou-email";
@@ -34,7 +35,7 @@ export async function sendToClientAction(mouId: string, _prev: LinkState, _formD
   revalidatePath("/admin/mous");
   return {
     link,
-    expiresAt: result.value.expiresAt.toISOString().slice(0, 10),
+    expiresAt: formatDate(result.value.expiresAt),
     emails: result.value.emails,
     emailed: mail.ok,
     emailError: mail.ok ? undefined : mail.error,
