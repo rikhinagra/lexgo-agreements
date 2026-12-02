@@ -34,7 +34,7 @@ export function LinkPanel({
     <div className="space-y-6">
       <div className="space-y-3">
         <p className="text-sm text-slate">
-          Check the terms first. When everything is correct, send it. {recipients.length > 1 ? "Everyone listed below is included." : ""}
+          Check the terms first. When everything is correct, press the button and the client gets an email with the link. {recipients.length > 1 ? "Everyone listed below is included." : ""}
         </p>
         <ul className="space-y-1 text-sm">
           {recipients.map((email, index) => (
@@ -52,9 +52,20 @@ export function LinkPanel({
         {alreadySent ? <p className="hint">A new link replaces the old one at once. The old link stops working.</p> : null}
       </div>
       {send.error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{send.error}</p> : null}
+      {send.emailed ? (
+        <p role="status" className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm text-emerald-900">
+          <Icon name="checkCircle" className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>Email sent to {send.emails?.[0]}{send.emails && send.emails.length > 1 ? `, with a copy to ${send.emails.length - 1} other ${send.emails.length === 2 ? "person" : "people"}` : ""}.</span>
+        </p>
+      ) : null}
+      {send.link && send.emailed === false ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">
+          The link was made, but the email could not be sent{send.emailError ? ` (${send.emailError})` : ""}. Copy the link below and send it yourself, or press the button again.
+        </p>
+      ) : null}
       {send.link ? (
         <div className="space-y-2">
-          <p className="text-sm text-slate">The secure link is ready, valid until <strong className="text-navy">{send.expiresAt}</strong>. Copy it and share it with the client. It is shown only once.</p>
+          <p className="text-sm text-slate">The secure link is valid until <strong className="text-navy">{send.expiresAt}</strong>. {send.emailed ? "You can also copy it here." : "Copy it and share it with the client."} It is shown only once.</p>
           <LinkBox link={send.link} />
         </div>
       ) : null}

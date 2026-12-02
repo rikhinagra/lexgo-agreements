@@ -191,12 +191,12 @@ export async function sendToClient(
   mouId: string,
   actor: Actor,
   now = new Date(),
-): Promise<ServiceResult<{ token: string; expiresAt: Date; emails: string[] }>> {
+): Promise<ServiceResult<{ token: string; expiresAt: Date; emails: string[]; company: string }>> {
   const token = generateToken();
   const expiresAt = new Date(now.getTime() + DEFAULT_LINK_DAYS * DAY_MS);
   return prisma.$transaction(
     async (tx) => {
-      const mou = await tx.mou.findUnique({ where: { id: mouId } });
+      const mou = await tx.mou.findUnique({ where: { id: mouId }, include: { client: true } });
       if (!mou) return { ok: false as const, error: "MOU not found." };
       if (!PRE_SIGNING_STATUSES.includes(mou.status) && mou.status !== "EXPIRED") {
         return { ok: false as const, error: "This MOU can no longer be sent." };
@@ -215,7 +215,7 @@ export async function sendToClient(
         actor: actor.email, action: "mou.sent", entityType: "Mou", entityId: mouId,
         detail: { recipients: 1 + mou.ccEmails.length }, ip: actor.ip,
       });
-      return { ok: true as const, value: { token, expiresAt, emails: [mou.clientEmail, ...mou.ccEmails] } };
+      return { ok: true as const, value: { token, expiresAt, emails: [mou.clientEmail, ...mou.ccEmails], company: mou.client.companyName } };
     },
     { maxWait: 15_000, timeout: 20_000 },
   );

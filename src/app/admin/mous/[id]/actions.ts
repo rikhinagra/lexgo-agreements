@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { getRequestMeta } from "@/lib/auth/request";
 import { toHistoryItem, type HistoryItem } from "@/lib/history-view";
 import { buildMouLink, cancelMou, getHistoryPage, sendToClient } from "@/lib/services/mou";
+import { emailMouInvite } from "@/lib/services/mou-email";
 
 export interface LinkState {
   error?: string;
@@ -12,6 +13,9 @@ export interface LinkState {
   expiresAt?: string;
   cancelled?: boolean;
   emails?: string[];
+  /** True when the invite email was sent. */
+  emailed?: boolean;
+  emailError?: string;
 }
 
 // The state and form arguments are required by the form hook but not needed here.
@@ -21,12 +25,19 @@ export async function sendToClientAction(mouId: string, _prev: LinkState, _formD
   const { ip } = await getRequestMeta();
   const result = await sendToClient(mouId, { email: admin.email, ip });
   if (!result.ok) return { error: result.error };
+  const link = buildMouLink(result.value.token);
+  const mail = await emailMouInvite(
+    { mouId, company: result.value.company, emails: result.value.emails, link, expiresAt: result.value.expiresAt },
+    { email: admin.email, ip },
+  );
   revalidatePath(`/admin/mous/${mouId}`);
   revalidatePath("/admin/mous");
   return {
-    link: buildMouLink(result.value.token),
+    link,
     expiresAt: result.value.expiresAt.toISOString().slice(0, 10),
     emails: result.value.emails,
+    emailed: mail.ok,
+    emailError: mail.ok ? undefined : mail.error,
   };
 }
 

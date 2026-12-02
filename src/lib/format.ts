@@ -22,6 +22,8 @@ const ACTION_LABELS: Record<string, string> = {
   "mou.link_regenerated": "New client link made",
   "mou.cancelled": "MOU cancelled",
   "mou.sent": "Sent to the client",
+  "mou.emailed": "Email sent to the client",
+  "mou.email_failed": "Email to the client failed",
   "mou.edited": "MOU edited",
   "mou.viewed": "Client opened the MOU",
   "mou.signed": "Client signed the MOU",
