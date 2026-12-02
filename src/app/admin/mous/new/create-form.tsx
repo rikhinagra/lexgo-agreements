@@ -145,7 +145,7 @@ function CreateMouFormInner({ defaults, edit, onCreateAnother }: { defaults: For
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="agents">Number of VA agents</label>
-            <input className="input" id="agents" name="agents" type="number" min={1} max={500} defaultValue={val("agents", "2")} required />
+            <input className="input" id="agents" name="agents" type="number" min={1} max={500} defaultValue={val("agents", "1")} required />
             {fieldError("agents")}
           </div>
           <div>

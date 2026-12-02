@@ -275,18 +275,33 @@ export async function listMous(filter: ListFilter = {}) {
   return { rows, total, page, pageCount: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
+export const HISTORY_PAGE_SIZE = 10;
+
+/**
+ * One page of an MOU's history, newest first. Pass the id of the last line already shown
+ * to get the next older page. Nothing is ever deleted, older lines are just fetched on request.
+ */
+export async function getHistoryPage(mouId: string, afterId?: string, take = HISTORY_PAGE_SIZE) {
+  const rows = await prisma.auditLog.findMany({
+    where: { entityType: "Mou", entityId: mouId },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: take + 1,
+    ...(afterId ? { cursor: { id: afterId }, skip: 1 } : {}),
+  });
+  return { items: rows.slice(0, take), hasMore: rows.length > take };
+}
+
 export async function getMouDetail(id: string) {
   const mou = await prisma.mou.findUnique({
     where: { id },
     include: { client: true, questions: { orderBy: { createdAt: "desc" } }, invoices: { orderBy: { issueDate: "desc" } } },
   });
   if (!mou) return null;
-  const history = await prisma.auditLog.findMany({
-    where: { entityType: "Mou", entityId: id },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
-  return { mou, history };
+  const [page, historyTotal] = await Promise.all([
+    getHistoryPage(id),
+    prisma.auditLog.count({ where: { entityType: "Mou", entityId: id } }),
+  ]);
+  return { mou, history: page.items, historyTotal };
 }
 
 /** Counts for the dashboard cards at the top of the MOU list. */

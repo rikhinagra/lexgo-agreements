@@ -5,9 +5,11 @@ import { Icon } from "@/components/icons";
 import { StatusBadge } from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatCents } from "@/lib/billing";
-import { actionLabel, formatDate, formatDateTime, formatDay, initials } from "@/lib/format";
+import { formatDate, formatDateTime, formatDay, initials } from "@/lib/format";
 import { displayStatus, getMouDetail, PRE_SIGNING_STATUSES } from "@/lib/services/mou";
+import { toHistoryItem } from "@/lib/history-view";
 import { FlashMessage } from "./flash-message";
+import { HistoryList } from "./history-list";
 import { LinkPanel } from "./link-panel";
 
 export const metadata: Metadata = { title: "MOU details" };
@@ -49,7 +51,7 @@ export default async function MouDetailPage({
   const banner = edited ? EDIT_MESSAGES[edited] : undefined;
   const detail = await getMouDetail(id);
   if (!detail) notFound();
-  const { mou, history } = detail;
+  const { mou, history, historyTotal } = detail;
   const status = displayStatus(mou);
   const canChange = PRE_SIGNING_STATUSES.includes(mou.status) || mou.status === "EXPIRED";
 
@@ -156,16 +158,12 @@ export default async function MouDetailPage({
       </div>
 
       <Card title="History">
-        <ol className="relative space-y-5 border-l border-navy/15 pl-6">
-          {history.map((h) => (
-            <li key={h.id} className="relative">
-              <span className="absolute -left-[31px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-gold ring-1 ring-navy/20" />
-              <p className="text-sm font-semibold">{actionLabel(h.action)}</p>
-              <p className="break-all text-xs text-slate">by {h.actor}</p>
-              <p className="text-xs text-slate">{formatDateTime(h.createdAt)}</p>
-            </li>
-          ))}
-        </ol>
+        <HistoryList
+          mouId={mou.id}
+          initial={history.map(toHistoryItem)}
+          total={historyTotal}
+          initialHasMore={historyTotal > history.length}
+        />
       </Card>
     </div>
   );

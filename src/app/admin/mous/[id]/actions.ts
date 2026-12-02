@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth/session";
 import { getRequestMeta } from "@/lib/auth/request";
-import { buildMouLink, cancelMou, sendToClient } from "@/lib/services/mou";
+import { toHistoryItem, type HistoryItem } from "@/lib/history-view";
+import { buildMouLink, cancelMou, getHistoryPage, sendToClient } from "@/lib/services/mou";
 
 export interface LinkState {
   error?: string;
@@ -39,4 +40,24 @@ export async function cancelMouAction(mouId: string, _prev: LinkState): Promise<
   revalidatePath(`/admin/mous/${mouId}`);
   revalidatePath("/admin/mous");
   return { cancelled: true };
+}
+
+export interface HistoryMoreState {
+  error?: string;
+  items?: HistoryItem[];
+  hasMore?: boolean;
+}
+
+/** Loads the next older page of history lines. Admin only. */
+export async function loadMoreHistoryAction(mouId: string, afterId: string): Promise<HistoryMoreState> {
+  await requireAdmin();
+  if (typeof mouId !== "string" || typeof afterId !== "string" || !mouId || !afterId || mouId.length > 64 || afterId.length > 64) {
+    return { error: "Could not load more history." };
+  }
+  try {
+    const page = await getHistoryPage(mouId, afterId);
+    return { items: page.items.map(toHistoryItem), hasMore: page.hasMore };
+  } catch {
+    return { error: "Could not load more history. Please try again." };
+  }
 }
