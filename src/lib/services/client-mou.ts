@@ -90,7 +90,7 @@ export async function askQuestion(
   input: QuestionInput,
   meta: ClientMeta,
   now = new Date(),
-): Promise<ServiceResult<null>> {
+): Promise<ServiceResult<{ mouId: string; questionId: string }>> {
   const found = await lookupByToken(token, now);
   if (found.state !== "open") return { ok: false, error: "This link is no longer available." };
   const mou = found.mou;
@@ -109,7 +109,7 @@ export async function askQuestion(
     return { ok: false, error: "You have sent several questions already. Please wait a little, or write to hello@lexgosolutions.com." };
   }
 
-  await prisma.$transaction(async (tx) => {
+  const questionId = await prisma.$transaction(async (tx) => {
     const q = await tx.question.create({
       data: { mouId: mou.id, body: input.body, replyEmail: input.replyEmail, ip: meta.ip },
     });
@@ -117,8 +117,9 @@ export async function askQuestion(
       actor: "client", action: "question.asked", entityType: "Mou", entityId: mou.id,
       detail: { questionId: q.id }, ip: meta.ip,
     });
+    return q.id;
   });
-  return { ok: true, value: null };
+  return { ok: true, value: { mouId: mou.id, questionId } };
 }
 
 /**

@@ -12,13 +12,16 @@ export function escapeHtml(value: string): string {
 const NAVY = "#0b1f3a";
 const SLATE = "#5b6778";
 
-function shell(bodyHtml: string): string {
+const CLIENT_FOOTER = "Questions? Just reply to this email and our team will get back to you.";
+const TEAM_FOOTER = "This is an automatic message from LexGo Agreements. You get it because it is switched on for you on the Admins page.";
+
+function shell(bodyHtml: string, footer: string = CLIENT_FOOTER): string {
   return `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:${NAVY};">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;">
 <p style="margin:0 0 24px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:${SLATE};">LexGo Solutions</p>
 ${bodyHtml}
-<p style="margin:32px 0 0;font-size:12px;color:${SLATE};line-height:1.5;">Questions? Just reply to this email and our team will get back to you.</p>
+<p style="margin:32px 0 0;font-size:12px;color:${SLATE};line-height:1.5;">${escapeHtml(footer)}</p>
 </div></body></html>`;
 }
 
@@ -42,6 +45,84 @@ export function mouInviteEmail(input: { company: string; link: string; expiresOn
     `This link is private to you and works until ${expiresOn}. Please do not forward it. If you have a question, you can ask it on the page before you sign.`,
     ``,
     `Questions? Just reply to this email and our team will get back to you.`,
+  ].join("\n");
+  return { subject, html, text };
+}
+
+function detailRows(rows: [string, string][]): { html: string; text: string } {
+  const html = `<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 20px;">${rows
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:8px 12px 8px 0;font-size:13px;color:${SLATE};vertical-align:top;width:38%;border-bottom:1px solid #eceef2;">${escapeHtml(k)}</td><td style="padding:8px 0;font-size:14px;border-bottom:1px solid #eceef2;">${escapeHtml(v)}</td></tr>`,
+    )
+    .join("")}</table>`;
+  const text = rows.map(([k, v]) => `${k}: ${v}`).join("\n");
+  return { html, text };
+}
+
+function openButton(link: string, label: string) {
+  return `<p style="margin:24px 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:${NAVY};color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:8px;font-size:15px;">${escapeHtml(label)}</a></p>`;
+}
+
+/** Sent to the team when a client signs. */
+export function adminSignedEmail(input: {
+  company: string;
+  signerName: string;
+  signerTitle: string;
+  signerEmail: string;
+  signerPhone: string;
+  startDate: string;
+  agents: number;
+  monthlyTotal: string;
+  link: string;
+}) {
+  const rows: [string, string][] = [
+    ["Company", input.company],
+    ["Signed by", `${input.signerName}, ${input.signerTitle}`],
+    ["Email", input.signerEmail],
+    ["Phone", input.signerPhone],
+    ["Start date", input.startDate],
+    ["Agents", String(input.agents)],
+    ["Monthly total", input.monthlyTotal],
+  ];
+  const d = detailRows(rows);
+  const subject = `${input.company} signed their MOU`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escapeHtml(input.company)} signed</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">The client has signed the MOU. Here are the details.</p>
+${d.html}
+${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
+  const text = [`${input.company} signed`, ``, `The client has signed the MOU. Here are the details.`, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
+  return { subject, html, text };
+}
+
+/** Sent to the team when a client asks a question. */
+export function adminQuestionEmail(input: { company: string; question: string; replyEmail: string; link: string }) {
+  const d = detailRows([
+    ["Company", input.company],
+    ["Reply to", input.replyEmail],
+  ]);
+  const subject = `${input.company} has a question about their MOU`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">A question from ${escapeHtml(input.company)}</h1>
+${d.html}
+<p style="margin:0 0 8px;font-size:13px;color:${SLATE};">Their question</p>
+<p style="margin:0 0 20px;padding:14px 16px;background:#f4f5f7;border-radius:8px;font-size:15px;line-height:1.6;white-space:pre-wrap;">${escapeHtml(input.question)}</p>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:${SLATE};">Please answer them at the address above. Replying to this email goes to our shared inbox, not to the client.</p>
+${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
+  const text = [
+    `A question from ${input.company}`,
+    ``,
+    d.text,
+    ``,
+    `Their question:`,
+    input.question,
+    ``,
+    `Please answer them at ${input.replyEmail}. Replying to this email goes to our shared inbox, not to the client.`,
+    ``,
+    `Open: ${input.link}`,
+    ``,
+    TEAM_FOOTER,
   ].join("\n");
   return { subject, html, text };
 }

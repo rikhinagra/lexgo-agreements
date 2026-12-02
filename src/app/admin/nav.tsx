@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const LINKS = [
   { href: "/admin/mous", label: "MOUs", match: (p: string) => p === "/admin/mous" || (p.startsWith("/admin/mous/") && p !== "/admin/mous/new") },
   { href: "/admin/mous/new", label: "New MOU", match: (p: string) => p === "/admin/mous/new" },
+  { href: "/admin/admins", label: "Admins", match: (p: string) => p.startsWith("/admin/admins") },
 ];
 
 export function AdminNav({ compact = false }: { compact?: boolean }) {

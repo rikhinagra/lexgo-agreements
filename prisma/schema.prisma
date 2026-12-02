@@ -55,7 +55,11 @@ model Admin {
   name         String
   email        String    @unique
   active       Boolean   @default(true)
+  // Old single tick. No longer used. It is removed in a later migration, once the new version is live.
   notify       Boolean   @default(true)
+  // Email me when a client signs a MOU, and when a client asks a question.
+  notifyOnSign     Boolean @default(true)
+  notifyOnQuestion Boolean @default(true)
   // scrypt hash, never the password itself. Null means the admin cannot sign in yet.
   passwordHash String?
   failedLogins Int       @default(0)

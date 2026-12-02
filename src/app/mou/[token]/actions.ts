@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getRequestMeta } from "@/lib/auth/request";
+import { notifyAdminsOfQuestion, notifyAdminsOfSigning } from "@/lib/services/admin-notify";
 import { askQuestion, signMou } from "@/lib/services/client-mou";
 import { parseWith, questionSchema, signMouSchema, type FieldErrors } from "@/lib/validation/mou";
 
@@ -34,6 +35,8 @@ export async function signMouAction(token: string, _prev: ClientFormState, formD
     return { values, error: "Something went wrong and nothing was signed. Please try again." };
   }
   if (!result.ok) return { values, error: result.error };
+  // The team email is sent after the signing is saved. It never fails the signing.
+  await notifyAdminsOfSigning(result.value.mouId);
   // The page now shows the signed copy.
   redirect(`/mou/${token}`);
 }
@@ -51,6 +54,12 @@ export async function askQuestionAction(token: string, _prev: ClientFormState, f
   try {
     const result = await askQuestion(token, parsed.value, meta);
     if (!result.ok) return { values, error: result.error };
+    await notifyAdminsOfQuestion({
+      mouId: result.value.mouId,
+      questionId: result.value.questionId,
+      body: parsed.value.body,
+      replyEmail: parsed.value.replyEmail,
+    });
   } catch (e) {
     console.error("askQuestion failed", e);
     return { values, error: "Your question could not be sent. Please try again." };
