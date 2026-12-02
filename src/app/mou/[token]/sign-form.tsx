@@ -23,7 +23,7 @@ function CodeStep({ token, maskedTo, error }: { token: string; maskedTo: string;
         {state.error ? <p role="alert" className="mt-2 text-sm text-red-800">{state.error}</p> : null}
       </div>
       <div>
-        <input className="input max-w-[11rem] text-center font-mono text-xl tracking-[0.3em]" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} placeholder="000000" required />
+        <input className="input max-w-[11rem] text-center font-mono text-xl tracking-[0.3em]" id="code" name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" placeholder="000000" onInput={(e) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "").slice(0, 6); }} required />
         {error ? <p className="field-error">{error}</p> : null}
       </div>
     </div>
