@@ -11,7 +11,7 @@ const actor = { email: "zztest-actor@example.com", ip: "9.9.9.9" };
 // All dates are in 2099, so tests never use up real invoice numbers.
 const at = (iso: string) => new Date(`${iso}T20:00:00Z`); // noon in Pacific
 
-async function billable(name: string, start: string, opts: { mode?: "ADVANCE" | "ARREARS"; agents?: string; status?: "SIGNED" | "DRAFT" | "CANCELLED" } = {}) {
+async function billable(name: string, start: string, opts: { mode?: "ADVANCE" | "ARREARS"; agents?: string; status?: "SIGNED" | "ACTIVE" | "DRAFT" | "CANCELLED" } = {}) {
   const parsed = parseCreateMou({
     companyName: TEST_COMPANY_PREFIX + name, agents: opts.agents ?? "2", rate: "1800", clientEmail: `client-${name}@example.com`,
     ccEmails: [], billingMode: opts.mode ?? "ADVANCE", paymentDueDays: "7", governingLaw: "State of California", paymentMethod: "Bank transfer",
@@ -91,7 +91,7 @@ describe("numbers", () => {
 
 describe("later months", () => {
   it("the 1st of the next month makes the next draft, and a missed month is caught up", async () => {
-    const mou = await billable("later", "2099-05-10");
+    const mou = await billable("later", "2099-05-10", { status: "ACTIVE" });
     await ensureInvoices(mou.id, at("2099-05-10"));
     expect(await ensureInvoices(mou.id, at("2099-05-31"))).toHaveLength(0);
     const june = await ensureInvoices(mou.id, at("2099-06-01"));
@@ -110,6 +110,21 @@ describe("later months", () => {
     await ensureInvoices(mou.id, at("2099-09-02"));
     await prisma.invoice.updateMany({ where: { mouId: mou.id }, data: { status: "VOID", voidedAt: new Date() } });
     expect(await ensureInvoices(mou.id, at("2099-09-20"))).toHaveLength(0);
+  });
+});
+
+describe("an agreement that has not paid yet", () => {
+  it("gets only its first invoice, and the next months only after it becomes Active", async () => {
+    const mou = await billable("unpaid", "2099-08-10"); // Signed, not Active
+    await ensureInvoices(mou.id, at("2099-08-10"));
+    expect(await ensureInvoices(mou.id, at("2099-09-01"))).toHaveLength(0);
+    expect(await ensureInvoices(mou.id, at("2099-10-15"))).toHaveLength(0);
+    expect(await invoicesOf(mou.id)).toHaveLength(1);
+    // The first payment makes it Active. The months that were skipped are now made as drafts to check.
+    const [first] = await invoicesOf(mou.id);
+    await markInvoicePaid(first.id, { email: "zztest-actor@example.com", ip: null });
+    const caught = await ensureInvoices(mou.id, at("2099-10-15"));
+    expect(caught.map((d) => d.serviceMonth)).toEqual(["2099-09", "2099-10"]);
   });
 });
 
@@ -158,7 +173,7 @@ describe("marking paid and voiding", () => {
   });
 
   it("paying a later invoice leaves the agreement as it is", async () => {
-    const mou = await billable("pay2", "2099-02-05");
+    const mou = await billable("pay2", "2099-02-05", { status: "ACTIVE" });
     await ensureInvoices(mou.id, at("2099-02-05"));
     const [feb, mar] = [(await invoicesOf(mou.id))[0], (await ensureInvoices(mou.id, at("2099-03-01")))[0]];
     await markInvoicePaid(feb.id, who);

@@ -89,7 +89,8 @@ async function createDraft(
 }
 
 /**
- * Makes every invoice that is due for one MOU and does not exist yet, as DRAFTS.
+ * Makes every invoice that is due for one MOU and does not exist yet, as DRAFTS. A Signed agreement that
+ * has not paid yet only gets its first invoice. Later months need the agreement to be Active.
  * Nothing is emailed here. Running it again, or twice at once, never makes a second invoice
  * for the same month. If a month was missed, it is caught up.
  */
@@ -98,19 +99,23 @@ export async function ensureInvoices(mouId: string, now = new Date()): Promise<D
     where: { id: mouId, status: BILLABLE, startDate: { not: null } },
     select: {
       id: true, agents: true, rateCents: true, paymentDueDays: true, isTest: true, startDate: true, endDate: true,
-      billingMode: true, invoices: { select: { serviceYear: true, serviceMonth: true } },
+      billingMode: true, status: true, invoices: { select: { serviceYear: true, serviceMonth: true } },
     },
   });
   if (!mou || !mou.startDate) return [];
 
   const settings = await getSettings();
-  const due = dueInvoices({
+  const all = dueInvoices({
     asOf: toBusinessDate(now, settings.businessTimezone),
     startDate: fromDbDate(mou.startDate),
     endDate: mou.endDate ? fromDbDate(mou.endDate) : null,
     billingMode: mou.billingMode,
     alreadyInvoiced: new Set(mou.invoices.map((i) => yearMonthKey({ year: i.serviceYear, month: i.serviceMonth }))),
   });
+  // Service starts once the first invoice is paid. Until then the agreement is only Signed,
+  // so it gets the first invoice and nothing more. After the first payment it is Active and the
+  // next months are made as usual. Months missed while unpaid are caught up as drafts for an admin to check.
+  const due = mou.status === "SIGNED" ? all.filter((d) => d.kind === "INITIAL") : all;
 
   const made: DraftInvoice[] = [];
   for (const d of due) {

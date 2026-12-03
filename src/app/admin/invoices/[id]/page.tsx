@@ -74,6 +74,9 @@ export default async function InvoicePage({
       {invoice.status === "SENT" && invoice.sentAt ? (
         <p className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">Sent to the client on {formatDateTime(invoice.sentAt)}. It can no longer be edited.</p>
       ) : null}
+      {invoice.status === "OVERDUE" ? (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">This invoice is <strong>overdue</strong>. It was due on {v.due}. Please follow up with the client. When they pay, press Mark paid.</p>
+      ) : null}
       {invoice.status === "PAID" && invoice.paidAt ? (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Paid on {formatDateTime(invoice.paidAt)}.</p>
       ) : null}
