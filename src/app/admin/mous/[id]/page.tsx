@@ -131,9 +131,18 @@ export default async function MouDetailPage({
           ) : (
             <ul className="divide-y divide-navy/5 text-sm">
               {mou.invoices.map((i) => (
-                <li key={i.id} className="flex items-center justify-between py-3 first:pt-0">
-                  <span className="font-medium">{i.number}</span>
-                  <span className="tabular-nums">{formatCents(i.amountCents)}</span>
+                <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 first:pt-0">
+                  <div className="min-w-0">
+                    <p className="font-medium">{i.number}</p>
+                    <p className="text-xs text-slate">
+                      {i.daysBilled === i.daysInMonth ? "Full month" : `${i.daysBilled} of ${i.daysInMonth} days`}, {formatDay(i.periodStart)} to {formatDay(i.periodEnd)}
+                    </p>
+                    <p className="text-xs text-slate">Due {formatDay(i.dueDate)}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="tabular-nums font-semibold">{formatCents(i.amountCents)}</span>
+                    <StatusBadge status={i.status} />
+                  </div>
                 </li>
               ))}
             </ul>

@@ -32,7 +32,7 @@ async function record(mouId: string, kind: "signed" | "question", ok: boolean, r
  * Tells the team a client has signed. It runs after the signing is saved, never throws,
  * and a failure here never affects the client.
  */
-export async function notifyAdminsOfSigning(mouId: string, attachment?: SignedPdf | null): Promise<void> {
+export async function notifyAdminsOfSigning(mouId: string, attachment?: SignedPdf | null, draftInvoice?: { number: string; amount: string } | null): Promise<void> {
   try {
     const to = await getNotifyRecipients("sign");
     if (to.length === 0) return;
@@ -48,6 +48,7 @@ export async function notifyAdminsOfSigning(mouId: string, attachment?: SignedPd
       agents: mou.agents,
       monthlyTotal: formatCents(mou.agents * mou.rateCents),
       link: adminLink(mou.id),
+      draftInvoice: draftInvoice ?? null,
     });
     const result = await sendEmail({
       to,

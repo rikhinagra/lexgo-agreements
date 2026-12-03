@@ -28,6 +28,8 @@ export async function cleanupTestData() {
 
   await prisma.auditLog.deleteMany({ where: { entityType: "Mou", entityId: { in: mouIds } } });
   await prisma.invoice.deleteMany({ where: { mouId: { in: mouIds } } });
+  // Tests bill in the year 2099, so they never use up real invoice numbers.
+  await prisma.invoiceSequence.deleteMany({ where: { yearMonth: { startsWith: "2099-" } } });
   await prisma.signCode.deleteMany({ where: { mouId: { in: mouIds } } });
   await prisma.question.deleteMany({ where: { mouId: { in: mouIds } } });
   await prisma.agentChange.deleteMany({ where: { mouId: { in: mouIds } } });

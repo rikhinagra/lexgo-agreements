@@ -32,6 +32,7 @@ const ACTION_LABELS: Record<string, string> = {
   "admin.created": "Admin added",
   "admin.updated": "Admin changed",
   "mou.email_failed": "Email to the client failed",
+  "invoice.drafted": "Draft invoice made",
   "mou.edited": "MOU edited",
   "mou.viewed": "Client opened the MOU",
   "mou.signed": "Client signed the MOU",

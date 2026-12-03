@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, mouInviteEmail } from "./templates";
+import { adminSignedEmail, escapeHtml, mouInviteEmail } from "./templates";
 
 describe("mouInviteEmail", () => {
   const mail = mouInviteEmail({ company: "Spectrum <b>MRI</b> & Co", link: "https://example.com/mou/abc", expiresOn: "Dec 31, 2026" });
@@ -22,5 +22,22 @@ describe("mouInviteEmail", () => {
 describe("escapeHtml", () => {
   it("escapes the five special characters", () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  });
+});
+
+describe("adminSignedEmail", () => {
+  const base = {
+    company: "Acme", signerName: "Maria", signerTitle: "Owner", signerEmail: "m@example.com", signerPhone: "555",
+    startDate: "Dec 3, 2026", agents: 2, monthlyTotal: "$3,600.00", link: "https://example.com/admin/mous/1",
+  };
+  it("says a draft invoice is waiting and that it was not sent", () => {
+    const mail = adminSignedEmail({ ...base, draftInvoice: { number: "INV-2026-12-001", amount: "$3,000.00" } });
+    expect(mail.html).toContain("INV-2026-12-001");
+    expect(mail.text).toContain("INV-2026-12-001");
+    expect(mail.text).toContain("not been sent to the client");
+  });
+  it("has no invoice line when there is no draft", () => {
+    expect(adminSignedEmail({ ...base }).text).not.toContain("draft invoice");
+    expect(adminSignedEmail({ ...base, draftInvoice: null }).html).not.toContain("draft invoice");
   });
 });

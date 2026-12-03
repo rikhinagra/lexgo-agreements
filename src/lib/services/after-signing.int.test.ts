@@ -7,6 +7,9 @@ import { signMou } from "./client-mou";
 import { buildSignedPdf, pdfFileName } from "./mou-copy";
 import { createMou } from "./mou";
 
+// Signing here is real time, so keep invoices out. Invoice numbers are tested in invoices.int.test.ts.
+vi.mock("./invoices", () => ({ ensureInvoices: async () => [] }));
+
 const actor = { email: "zztest-actor@example.com", ip: "9.9.9.9" };
 const meta = { ip: "203.0.113.9", userAgent: "ZZTEST browser" };
 

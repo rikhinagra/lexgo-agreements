@@ -6,6 +6,9 @@ const STYLES: Record<string, { box: string; dot: string }> = {
   ACTIVE: { box: "bg-emerald-50 text-emerald-800", dot: "bg-emerald-500" },
   EXPIRED: { box: "bg-orange-50 text-orange-800", dot: "bg-orange-500" },
   CANCELLED: { box: "bg-red-50 text-red-800", dot: "bg-red-500" },
+  PAID: { box: "bg-emerald-50 text-emerald-800", dot: "bg-emerald-500" },
+  OVERDUE: { box: "bg-red-50 text-red-800", dot: "bg-red-500" },
+  VOID: { box: "bg-zinc-100 text-zinc-700", dot: "bg-zinc-500" },
   TERMINATED: { box: "bg-zinc-100 text-zinc-700", dot: "bg-zinc-500" },
 };
 

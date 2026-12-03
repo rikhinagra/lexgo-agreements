@@ -75,6 +75,8 @@ export function adminSignedEmail(input: {
   agents: number;
   monthlyTotal: string;
   link: string;
+  /** The draft invoice made at signing, if any. It has not been sent to the client. */
+  draftInvoice?: { number: string; amount: string } | null;
 }) {
   const rows: [string, string][] = [
     ["Company", input.company],
@@ -91,8 +93,9 @@ export function adminSignedEmail(input: {
 <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escapeHtml(input.company)} signed</h1>
 <p style="margin:0 0 20px;font-size:15px;line-height:1.6;">The client has signed the MOU. Here are the details. The signed copy is attached as a PDF.</p>
 ${d.html}
+${input.draftInvoice ? `<p style="margin:0 0 8px;padding:14px 16px;background:#f4f5f7;border-radius:8px;font-size:14px;line-height:1.6;">A draft invoice <strong>${escapeHtml(input.draftInvoice.number)}</strong> for <strong>${escapeHtml(input.draftInvoice.amount)}</strong> is ready for you to check. It has <strong>not</strong> been sent to the client.</p>` : ""}
 ${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
-  const text = [`${input.company} signed`, ``, `The client has signed the MOU. Here are the details. The signed copy is attached as a PDF.`, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
+  const text = [`${input.company} signed`, ``, `The client has signed the MOU. Here are the details. The signed copy is attached as a PDF.`, ``, d.text, ``, ...(input.draftInvoice ? [`A draft invoice ${input.draftInvoice.number} for ${input.draftInvoice.amount} is ready for you to check. It has not been sent to the client.`, ``] : []), `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
   return { subject, html, text };
 }
 
