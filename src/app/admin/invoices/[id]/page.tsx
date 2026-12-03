@@ -8,6 +8,7 @@ import { formatCents } from "@/lib/billing";
 import { formatDateTime } from "@/lib/format";
 import { invoiceView } from "@/lib/invoice-view";
 import { getInvoiceDetail } from "@/lib/services/invoices";
+import { FlashMessage } from "@/app/admin/mous/[id]/flash-message";
 import { InvoiceActions } from "./invoice-actions";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -16,9 +17,22 @@ function Label({ children }: { children: React.ReactNode }) {
   return <p className="text-xs font-semibold uppercase tracking-wider text-slate">{children}</p>;
 }
 
-export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
+const EDIT_MESSAGES: Record<string, string> = {
+  saved: "Changes saved. The total was worked out again.",
+  none: "No changes were made.",
+};
+
+export default async function InvoicePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ edited?: string }>;
+}) {
   await requireAdmin();
   const { id } = await params;
+  const { edited } = await searchParams;
+  const banner = edited ? EDIT_MESSAGES[edited] : undefined;
   const invoice = await getInvoiceDetail(id);
   if (!invoice) notFound();
   const { mou } = invoice;
@@ -33,9 +47,18 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <h1 className="break-words font-display text-2xl font-bold sm:text-3xl">Invoice {invoice.number}</h1>
-          <StatusBadge status={invoice.status} />
+          <div className="flex items-center gap-3">
+            {invoice.status === "DRAFT" ? (
+              <Link href={`/admin/invoices/${invoice.id}/edit`} className="btn-outline">
+                <Icon name="edit" className="h-4 w-4" /> Edit
+              </Link>
+            ) : null}
+            <StatusBadge status={invoice.status} />
+          </div>
         </div>
       </div>
+
+      {banner ? <FlashMessage key={edited} text={banner} tone="ok" /> : null}
 
       {invoice.status === "DRAFT" ? (
         <p className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-navy">

@@ -4,6 +4,7 @@ import {
   type CalDate, type DueInvoice,
 } from "../billing";
 import { prisma } from "../db/client";
+import type { InvoiceEditInput } from "../validation/invoice";
 import { writeAudit } from "./audit";
 import type { ServiceResult } from "./mou";
 import { getSettings } from "./settings";
@@ -122,6 +123,77 @@ export async function ensureInvoices(mouId: string, now = new Date()): Promise<D
 type Actor = { email: string; ip?: string | null };
 
 /** One invoice with the agreement and company it belongs to. */
+export type InvoiceChange = { field: string; from: string; to: string };
+
+/**
+ * Corrects a DRAFT invoice before it is sent. The total is worked out again with the same maths as
+ * the app uses everywhere, so it can never be typed in wrong. The invoice month cannot change.
+ * A sent invoice cannot be edited, because the client already has it: void it and make a new one.
+ */
+export async function editInvoice(id: string, input: InvoiceEditInput, actor: Actor): Promise<ServiceResult<{ number: string; changes: InvoiceChange[] }>> {
+  return prisma.$transaction(
+    async (tx) => {
+      const before = await tx.invoice.findUnique({ where: { id } });
+      if (!before) return { ok: false as const, error: "This invoice was not found." };
+      if (before.status !== "DRAFT") {
+        return { ok: false as const, error: "Only a draft invoice can be edited. This one has already been sent, paid or voided." };
+      }
+
+      const line = computeServiceLine({
+        agents: input.agents,
+        rateCents: input.rate,
+        month: { year: before.serviceYear, month: before.serviceMonth },
+        startDate: input.periodStart,
+        endDate: input.periodEnd,
+      });
+      if (line.amountCents <= 0) return { ok: false as const, error: "The total must be more than zero." };
+
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      const next = {
+        issueDate: toDbDate(input.issueDate),
+        dueDate: toDbDate(input.dueDate),
+        periodStart: toDbDate(line.periodStart),
+        periodEnd: toDbDate(line.periodEnd),
+      };
+      const rows: [string, string, string][] = [
+        ["People", String(before.agents), String(input.agents)],
+        ["Rate per person", formatCents(before.rateCents), formatCents(input.rate)],
+        ["First day", day(before.periodStart), day(next.periodStart)],
+        ["Last day", day(before.periodEnd), day(next.periodEnd)],
+        ["Invoice date", day(before.issueDate), day(next.issueDate)],
+        ["Due date", day(before.dueDate), day(next.dueDate)],
+        ["Total", formatCents(before.amountCents), formatCents(line.amountCents)],
+      ];
+      const changes = rows.filter(([, a, b]) => a !== b).map(([field, from, to]) => ({ field, from, to }));
+      if (changes.length === 0) return { ok: true as const, value: { number: before.number, changes } };
+
+      // Only succeeds while it is still a draft, so sending it at the same moment cannot be overwritten.
+      const updated = await tx.invoice.updateMany({
+        where: { id, status: "DRAFT" },
+        data: {
+          agents: input.agents,
+          rateCents: input.rate,
+          ...next,
+          daysBilled: line.daysBilled,
+          daysInMonth: line.daysInMonth,
+          amountCents: line.amountCents,
+        },
+      });
+      if (updated.count !== 1) return { ok: false as const, error: "This invoice changed while you were editing. Please open it again." };
+      await writeAudit(tx, {
+        actor: actor.email,
+        action: "invoice.edited",
+        entityType: "Mou",
+        entityId: before.mouId,
+        detail: { number: before.number, changes },
+        ip: actor.ip ?? null,
+      });
+      return { ok: true as const, value: { number: before.number, changes } };
+    },
+    { maxWait: 15_000, timeout: 20_000 },
+  );
+}
+
 export async function getInvoiceDetail(id: string) {
   return prisma.invoice.findUnique({ where: { id }, include: { mou: { include: { client: true } } } });
 }

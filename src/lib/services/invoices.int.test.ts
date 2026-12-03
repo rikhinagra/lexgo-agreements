@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db/client";
 import { cleanupTestData, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou } from "../validation/mou";
-import { ensureInvoices, getInvoiceDetail, markInvoicePaid, voidInvoice } from "./invoices";
+import { editInvoice, ensureInvoices, getInvoiceDetail, markInvoicePaid, voidInvoice } from "./invoices";
+import { parseInvoiceEdit } from "../validation/invoice";
 import { createMou } from "./mou";
 
 const actor = { email: "zztest-actor@example.com", ip: "9.9.9.9" };
@@ -204,5 +205,91 @@ describe("marking paid and voiding", () => {
     const detail = await getInvoiceDetail(d.id);
     expect(detail?.mou.client.companyName).toBe(TEST_COMPANY_PREFIX + "detail");
     expect(await getInvoiceDetail("nope")).toBeNull();
+  });
+});
+
+describe("editing a draft invoice", () => {
+  const who = { email: "zztest-actor@example.com", ip: null };
+  const form = (extra: Record<string, string> = {}) => {
+    const r = parseInvoiceEdit(
+      { agents: "2", rate: "1800", periodStart: "2099-01-03", periodEnd: "2099-01-31", issueDate: "2099-01-03", dueDate: "2099-01-10", ...extra },
+      { year: 2099, month: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.fieldErrors));
+    return r.value;
+  };
+
+  it("saves the changes, works the total out again, and writes a history line with from and to", async () => {
+    const mou = await billable("edit1", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    const r = await editInvoice(d.id, form({ agents: "3", rate: "2000", periodStart: "2099-01-01", dueDate: "2099-01-20" }), who);
+    expect(r.ok).toBe(true);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(inv.agents).toBe(3);
+    expect(inv.rateCents).toBe(200000);
+    expect(inv.daysBilled).toBe(31);
+    expect(inv.amountCents).toBe(600000); // full month, 3 x 2000
+    expect(inv.dueDate.toISOString().slice(0, 10)).toBe("2099-01-20");
+    expect(inv.status).toBe("DRAFT");
+    expect(inv.number).toBe(d.number);
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { entityId: mou.id, action: "invoice.edited" } });
+    const fields = (log.detail as { changes: { field: string }[] }).changes.map((c) => c.field);
+    expect(fields).toEqual(expect.arrayContaining(["People", "Rate per person", "First day", "Due date", "Total"]));
+  });
+
+  it("a part month is pro rated the same way as everywhere else", async () => {
+    const mou = await billable("edit2", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    await editInvoice(d.id, form({ agents: "1", periodStart: "2099-01-16", periodEnd: "2099-01-31" }), who);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(inv.daysBilled).toBe(16);
+    expect(inv.amountCents).toBe(92903); // 1800 x 16 / 31 = 929.03
+  });
+
+  it("no change means no change and no history line", async () => {
+    const mou = await billable("edit3", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    const r = await editInvoice(d.id, form(), who);
+    expect(r.ok && r.value.changes.length).toBe(0);
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.edited" } })).toBe(0);
+  });
+
+  it("refuses a paid or voided invoice and leaves it untouched", async () => {
+    const mou = await billable("edit4", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    await markInvoicePaid(d.id, who);
+    const r = await editInvoice(d.id, form({ agents: "9" }), who);
+    expect(r.ok).toBe(false);
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } })).agents).toBe(2);
+
+    const mou2 = await billable("edit5", "2099-02-03");
+    const [d2] = await ensureInvoices(mou2.id, at("2099-02-03"));
+    await voidInvoice(d2.id, who);
+    expect((await editInvoice(d2.id, form({ agents: "9" }), who)).ok).toBe(false);
+    expect((await editInvoice("does-not-exist", form(), who)).ok).toBe(false);
+  });
+
+  it("an edit and a payment at the same moment never both win", async () => {
+    const mou = await billable("edit6", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    const [edit, pay] = await Promise.all([editInvoice(d.id, form({ agents: "5" }), who), markInvoicePaid(d.id, who)]);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(pay.ok).toBe(true);
+    if (edit.ok && edit.value.changes.length > 0) {
+      // The edit won the race. It must have happened before the payment, so the draft carries the new numbers.
+      expect(inv.agents).toBe(5);
+    } else {
+      expect(inv.agents).toBe(2);
+    }
+    expect(inv.status).toBe("PAID");
+  });
+
+  it("does not change the agreement itself", async () => {
+    const mou = await billable("edit7", "2099-01-03");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-03"));
+    await editInvoice(d.id, form({ agents: "4", rate: "2500" }), who);
+    const m = await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } });
+    expect(m.agents).toBe(2);
+    expect(m.rateCents).toBe(180000);
   });
 });
