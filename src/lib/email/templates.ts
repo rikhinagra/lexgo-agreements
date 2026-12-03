@@ -173,3 +173,52 @@ export function signedCopyEmail(input: { company: string; signerName: string; st
   ].join("\n");
   return { subject, html, text };
 }
+
+/** Sent to the client when an admin sends an invoice, with the PDF attached. */
+export function invoiceEmail(input: { company: string; number: string; amount: string; due: string; detail: string; paymentMethod: string | null }) {
+  const rows: [string, string][] = [
+    ["Invoice", input.number],
+    ["For", input.detail],
+    ["Amount due", input.amount],
+    ["Payment due", input.due],
+    ...(input.paymentMethod ? ([["Payment method", input.paymentMethod]] as [string, string][]) : []),
+  ];
+  const d = detailRows(rows);
+  const subject = `Invoice ${input.number} from LexGo Solutions`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">Your invoice is ready</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">Here is the invoice for <strong>${escapeHtml(input.company)}</strong>. The PDF is attached.</p>
+${d.html}
+<p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">Thank you for working with LexGo Solutions.</p>`);
+  const text = [
+    `Your invoice is ready`,
+    ``,
+    `Here is the invoice for ${input.company}. The PDF is attached.`,
+    ``,
+    d.text,
+    ``,
+    `Thank you for working with LexGo Solutions.`,
+    ``,
+    CLIENT_FOOTER,
+  ].join("\n");
+  return { subject, html, text };
+}
+
+/** Sent to the team when an invoice has gone to a client. */
+export function adminInvoiceSentEmail(input: { company: string; number: string; amount: string; sentBy: string; to: string; link: string }) {
+  const d = detailRows([
+    ["Company", input.company],
+    ["Invoice", input.number],
+    ["Amount", input.amount],
+    ["Sent to", input.to],
+    ["Sent by", input.sentBy],
+  ]);
+  const subject = `Invoice ${input.number} was sent to ${input.company}`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">Invoice sent</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">An invoice has gone to the client. The PDF is attached.</p>
+${d.html}
+${openButton(input.link, "Open the invoice")}`, TEAM_FOOTER);
+  const text = [`Invoice sent`, ``, `An invoice has gone to the client. The PDF is attached.`, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
+  return { subject, html, text };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminSignedEmail, escapeHtml, mouInviteEmail } from "./templates";
+import { adminInvoiceSentEmail, adminSignedEmail, escapeHtml, invoiceEmail, mouInviteEmail } from "./templates";
 
 describe("mouInviteEmail", () => {
   const mail = mouInviteEmail({ company: "Spectrum <b>MRI</b> & Co", link: "https://example.com/mou/abc", expiresOn: "Dec 31, 2026" });
@@ -39,5 +39,26 @@ describe("adminSignedEmail", () => {
   it("has no invoice line when there is no draft", () => {
     expect(adminSignedEmail({ ...base }).text).not.toContain("draft invoice");
     expect(adminSignedEmail({ ...base, draftInvoice: null }).html).not.toContain("draft invoice");
+  });
+});
+
+describe("invoice emails", () => {
+  const input = { company: "Spectrum <b>MRI</b>", number: "INV-2026-12-001", amount: "$3,483.87", due: "Dec 9, 2026", detail: "Full Month of December", paymentMethod: "Bank transfer" };
+  it("the client email shows the amount, due date and number, and escapes the company", () => {
+    const m = invoiceEmail(input);
+    expect(m.subject).toBe("Invoice INV-2026-12-001 from LexGo Solutions");
+    expect(m.html).toContain("$3,483.87");
+    expect(m.html).toContain("Dec 9, 2026");
+    expect(m.html).toContain("Spectrum &lt;b&gt;MRI&lt;/b&gt;");
+    expect(m.text).toContain("Payment method: Bank transfer");
+    expect(m.html).not.toContain("Spectrum <b>");
+  });
+  it("leaves out the payment method when there is none", () => {
+    expect(invoiceEmail({ ...input, paymentMethod: null }).text).not.toContain("Payment method");
+  });
+  it("the team email names who sent it", () => {
+    const m = adminInvoiceSentEmail({ company: "Acme", number: "INV-1", amount: "$1.00", sentBy: "baba@example.com", to: "c@example.com", link: "https://example.com/x" });
+    expect(m.text).toContain("Sent by: baba@example.com");
+    expect(m.html).toContain("https://example.com/x");
   });
 });

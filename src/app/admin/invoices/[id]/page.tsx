@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/auth/session";
 import { formatCents } from "@/lib/billing";
 import { formatDateTime } from "@/lib/format";
 import { invoiceView } from "@/lib/invoice-view";
+import { invoiceRecipients } from "@/lib/services/invoice-send";
 import { getInvoiceDetail } from "@/lib/services/invoices";
 import { FlashMessage } from "@/app/admin/mous/[id]/flash-message";
 import { InvoiceActions } from "./invoice-actions";
@@ -48,6 +49,11 @@ export default async function InvoicePage({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-4">
           <h1 className="break-words font-display text-2xl font-bold sm:text-3xl">Invoice {invoice.number}</h1>
           <div className="flex items-center gap-3">
+            {invoice.status !== "VOID" ? (
+              <a href={`/admin/invoices/${invoice.id}/pdf`} className="btn-outline" download>
+                <Icon name="document" className="h-4 w-4" /> Download PDF
+              </a>
+            ) : null}
             {invoice.status === "DRAFT" ? (
               <Link href={`/admin/invoices/${invoice.id}/edit`} className="btn-outline">
                 <Icon name="edit" className="h-4 w-4" /> Edit
@@ -64,6 +70,9 @@ export default async function InvoicePage({
         <p className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-navy">
           This invoice is a <strong>draft</strong>. The client has not received it. Check that it is correct.
         </p>
+      ) : null}
+      {invoice.status === "SENT" && invoice.sentAt ? (
+        <p className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">Sent to the client on {formatDateTime(invoice.sentAt)}. It can no longer be edited.</p>
       ) : null}
       {invoice.status === "PAID" && invoice.paidAt ? (
         <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Paid on {formatDateTime(invoice.paidAt)}.</p>
@@ -124,7 +133,14 @@ export default async function InvoicePage({
       {open ? (
         <section className="card min-w-0 space-y-4">
           <h2 className="font-display text-xl font-bold">Actions</h2>
-          <InvoiceActions id={invoice.id} number={invoice.number} amount={formatCents(invoice.amountCents)} company={mou.client.companyName} />
+          <InvoiceActions
+            id={invoice.id}
+            number={invoice.number}
+            amount={formatCents(invoice.amountCents)}
+            company={mou.client.companyName}
+            canSend={invoice.status === "DRAFT"}
+            recipients={invoiceRecipients(mou)}
+          />
         </section>
       ) : null}
     </div>

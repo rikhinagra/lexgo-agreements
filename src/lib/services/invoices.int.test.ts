@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../db/client";
 import { cleanupTestData, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou } from "../validation/mou";
 import { editInvoice, ensureInvoices, getInvoiceDetail, markInvoicePaid, voidInvoice } from "./invoices";
 import { parseInvoiceEdit } from "../validation/invoice";
+import { buildInvoicePdf, invoiceRecipients, sendInvoice } from "./invoice-send";
 import { createMou } from "./mou";
 
 const actor = { email: "zztest-actor@example.com", ip: "9.9.9.9" };
@@ -291,5 +292,100 @@ describe("editing a draft invoice", () => {
     const m = await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } });
     expect(m.agents).toBe(2);
     expect(m.rateCents).toBe(180000);
+  });
+});
+
+describe("sending an invoice", () => {
+  const who = { email: "zztest-actor@example.com", ip: null };
+  beforeEach(() => {
+    process.env.RESEND_API_KEY = "re_testkey";
+    process.env.EMAIL_FROM = "LexGo Agreements <agreements@send.example.com>";
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  function mockFetch(status: number, json: unknown) {
+    const fn = vi.fn().mockResolvedValue({ ok: status < 300, status, json: async () => json });
+    vi.stubGlobal("fetch", fn);
+    return fn;
+  }
+  const bodies = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.map((c) => JSON.parse(c[1].body));
+  async function draftFor(name: string, month: string, cc: string[] = []) {
+    const mou = await billable(name, `${month}-05`);
+    await prisma.mou.update({ where: { id: mou.id }, data: { ccEmails: cc, signerEmail1: `signer-${name}@example.com`, signerEmail2: `second-${name}@example.com`, signerName: "Maria Lopez" } });
+    const [d] = await ensureInvoices(mou.id, at(`${month}-05`));
+    return { mou, d };
+  }
+
+  it("emails the client with the PDF, marks it Sent, copies the team, and locks editing", async () => {
+    const { mou, d } = await draftFor("send1", "2099-01", ["copy@example.com"]);
+    const fn = mockFetch(200, { id: "mail-1" });
+    const r = await sendInvoice(d.id, who);
+    expect(r.ok).toBe(true);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(inv.status).toBe("SENT");
+    expect(inv.sentAt).not.toBeNull();
+    const all = bodies(fn);
+    const client = all.find((b) => b.to.includes("client-send1@example.com"));
+    expect(client.cc).toEqual(expect.arrayContaining(["copy@example.com", "signer-send1@example.com", "second-send1@example.com"]));
+    expect(client.subject).toContain(d.number);
+    expect(client.attachments[0].filename).toBe(`Invoice ${d.number}.pdf`);
+    expect(Buffer.from(client.attachments[0].content, "base64").subarray(0, 5).toString()).toBe("%PDF-");
+    for (const t of all.filter((b) => b !== client)) expect(t.attachments).toHaveLength(1);
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.sent" } })).toBe(1);
+    const parsed = parseInvoiceEdit({ agents: "5", rate: "1800", periodStart: "2099-01-05", periodEnd: "2099-01-31", issueDate: "2099-01-05", dueDate: "2099-01-12" }, { year: 2099, month: 1 });
+    if (!parsed.ok) throw new Error("bad form");
+    const edit = await editInvoice(d.id, parsed.value, who);
+    expect(edit.ok).toBe(false);
+  });
+
+  it("sending it again is refused", async () => {
+    const { d } = await draftFor("send2", "2099-02");
+    mockFetch(200, { id: "mail-1" });
+    expect((await sendInvoice(d.id, who)).ok).toBe(true);
+    const again = await sendInvoice(d.id, who);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.error).toContain("already been sent");
+  });
+
+  it("a failed email puts it back to Draft, writes a history line, and a retry works", async () => {
+    const { mou, d } = await draftFor("send3", "2099-03");
+    mockFetch(500, { message: "boom" });
+    const r = await sendInvoice(d.id, who);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("still a draft");
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(inv.status).toBe("DRAFT");
+    expect(inv.sentAt).toBeNull();
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.email_failed" } })).toBe(1);
+    mockFetch(200, { id: "mail-2" });
+    expect((await sendInvoice(d.id, who)).ok).toBe(true);
+  });
+
+  it("two people pressing send at the same moment: one email to the client", async () => {
+    const { d } = await draftFor("send4", "2099-04");
+    const fn = mockFetch(200, { id: "mail-1" });
+    const results = await Promise.all([sendInvoice(d.id, who), sendInvoice(d.id, who)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    const toClient = bodies(fn).filter((b) => b.to.includes("client-send4@example.com"));
+    expect(toClient).toHaveLength(1);
+  });
+
+  it("a voided or unknown invoice is not sent and nothing goes out", async () => {
+    const { d } = await draftFor("send5", "2099-05");
+    await voidInvoice(d.id, who);
+    const fn = mockFetch(200, { id: "x" });
+    const r = await sendInvoice(d.id, who);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("voided");
+    expect((await sendInvoice("does-not-exist", who)).ok).toBe(false);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it("the PDF can be made for a draft, and recipients are listed once each", async () => {
+    const { d } = await draftFor("send6", "2099-06");
+    const detail = await getInvoiceDetail(d.id);
+    const pdf = await buildInvoicePdf(detail!);
+    expect(Buffer.from(pdf.bytes.slice(0, 5)).toString()).toBe("%PDF-");
+    expect(pdf.filename).toBe(`Invoice ${d.number}.pdf`);
+    expect(invoiceRecipients({ clientEmail: "A@x.com", ccEmails: ["a@x.com", "b@x.com"], signerEmail1: "B@x.com", signerEmail2: null })).toEqual({ to: "a@x.com", cc: ["b@x.com"] });
   });
 });
