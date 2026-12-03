@@ -5,6 +5,7 @@ import {
 } from "../billing";
 import { prisma } from "../db/client";
 import { writeAudit } from "./audit";
+import type { ServiceResult } from "./mou";
 import { getSettings } from "./settings";
 
 const toDbDate = (d: CalDate) => new Date(Date.UTC(d.year, d.month - 1, d.day));
@@ -116,4 +117,75 @@ export async function ensureInvoices(mouId: string, now = new Date()): Promise<D
     if (draft) made.push(draft);
   }
   return made;
+}
+
+type Actor = { email: string; ip?: string | null };
+
+/** One invoice with the agreement and company it belongs to. */
+export async function getInvoiceDetail(id: string) {
+  return prisma.invoice.findUnique({ where: { id }, include: { mou: { include: { client: true } } } });
+}
+
+async function whyNotChanged(id: string, action: "paid" | "void"): Promise<string> {
+  const row = await prisma.invoice.findUnique({ where: { id }, select: { status: true } });
+  if (!row) return "This invoice was not found.";
+  if (row.status === "PAID") return action === "paid" ? "This invoice is already marked as paid." : "A paid invoice cannot be voided.";
+  if (row.status === "VOID") return "This invoice has been voided.";
+  return "This invoice can no longer be changed.";
+}
+
+/**
+ * The client has paid. Works on a draft, sent or overdue invoice. The first payment turns a signed
+ * agreement into an Active one, because service starts once the invoice is paid.
+ */
+export async function markInvoicePaid(id: string, actor: Actor, now = new Date()): Promise<ServiceResult<{ number: string; activated: boolean }>> {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const changed = await tx.invoice.updateMany({
+        where: { id, status: { in: ["DRAFT", "SENT", "OVERDUE"] } },
+        data: { status: "PAID", paidAt: now },
+      });
+      if (changed.count !== 1) return null;
+      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id } });
+      const activated = await tx.mou.updateMany({ where: { id: invoice.mouId, status: "SIGNED" }, data: { status: "ACTIVE" } });
+      await writeAudit(tx, {
+        actor: actor.email,
+        action: "invoice.paid",
+        entityType: "Mou",
+        entityId: invoice.mouId,
+        detail: { number: invoice.number, amount: formatCents(invoice.amountCents), mouActivated: activated.count === 1 },
+        ip: actor.ip ?? null,
+      });
+      return { number: invoice.number, activated: activated.count === 1 };
+    },
+    { maxWait: 15_000, timeout: 20_000 },
+  );
+  if (!result) return { ok: false, error: await whyNotChanged(id, "paid") };
+  return { ok: true, value: result };
+}
+
+/** Cancels an invoice that was made by mistake. A paid invoice cannot be voided, and a voided month is not made again. */
+export async function voidInvoice(id: string, actor: Actor, now = new Date()): Promise<ServiceResult<{ number: string }>> {
+  const result = await prisma.$transaction(
+    async (tx) => {
+      const changed = await tx.invoice.updateMany({
+        where: { id, status: { in: ["DRAFT", "SENT", "OVERDUE"] } },
+        data: { status: "VOID", voidedAt: now },
+      });
+      if (changed.count !== 1) return null;
+      const invoice = await tx.invoice.findUniqueOrThrow({ where: { id } });
+      await writeAudit(tx, {
+        actor: actor.email,
+        action: "invoice.voided",
+        entityType: "Mou",
+        entityId: invoice.mouId,
+        detail: { number: invoice.number, amount: formatCents(invoice.amountCents) },
+        ip: actor.ip ?? null,
+      });
+      return { number: invoice.number };
+    },
+    { maxWait: 15_000, timeout: 20_000 },
+  );
+  if (!result) return { ok: false, error: await whyNotChanged(id, "void") };
+  return { ok: true, value: result };
 }

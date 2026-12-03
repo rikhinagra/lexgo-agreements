@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "../db/client";
 import { cleanupTestData, TEST_COMPANY_PREFIX } from "../testing/db-helpers";
 import { parseCreateMou } from "../validation/mou";
-import { ensureInvoices } from "./invoices";
+import { ensureInvoices, getInvoiceDetail, markInvoicePaid, voidInvoice } from "./invoices";
 import { createMou } from "./mou";
 
 const actor = { email: "zztest-actor@example.com", ip: "9.9.9.9" };
@@ -134,5 +134,75 @@ describe("what is never billed", () => {
   it("a signed MOU whose start day has not come yet gets nothing", async () => {
     const mou = await billable("future", "2099-12-25");
     expect(await ensureInvoices(mou.id, at("2099-12-10"))).toHaveLength(0);
+  });
+});
+
+describe("marking paid and voiding", () => {
+  const who = { email: "zztest-actor@example.com", ip: null };
+
+  it("paying the first invoice makes the agreement Active and writes a history line", async () => {
+    const mou = await billable("pay", "2099-01-05");
+    const [d] = await ensureInvoices(mou.id, at("2099-01-05"));
+    const r = await markInvoicePaid(d.id, who);
+    expect(r.ok && r.value.activated).toBe(true);
+    const inv = await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } });
+    expect(inv.status).toBe("PAID");
+    expect(inv.paidAt).not.toBeNull();
+    expect((await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } })).status).toBe("ACTIVE");
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.paid" } })).toBe(1);
+    const again = await markInvoicePaid(d.id, who);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.error).toContain("already");
+  });
+
+  it("paying a later invoice leaves the agreement as it is", async () => {
+    const mou = await billable("pay2", "2099-02-05");
+    await ensureInvoices(mou.id, at("2099-02-05"));
+    const [feb, mar] = [(await invoicesOf(mou.id))[0], (await ensureInvoices(mou.id, at("2099-03-01")))[0]];
+    await markInvoicePaid(feb.id, who);
+    const r = await markInvoicePaid(mar.id, who);
+    expect(r.ok && r.value.activated).toBe(false);
+    expect((await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } })).status).toBe("ACTIVE");
+  });
+
+  it("two people pressing paid at the same moment: one wins", async () => {
+    const mou = await billable("pay3", "2099-04-05");
+    const [d] = await ensureInvoices(mou.id, at("2099-04-05"));
+    const results = await Promise.all([markInvoicePaid(d.id, who), markInvoicePaid(d.id, who)]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.paid" } })).toBe(1);
+  });
+
+  it("a voided invoice stays void, cannot be paid, and the agreement is not activated", async () => {
+    const mou = await billable("void", "2099-05-05");
+    const [d] = await ensureInvoices(mou.id, at("2099-05-05"));
+    const v = await voidInvoice(d.id, who);
+    expect(v.ok).toBe(true);
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } })).status).toBe("VOID");
+    expect((await markInvoicePaid(d.id, who)).ok).toBe(false);
+    expect((await voidInvoice(d.id, who)).ok).toBe(false);
+    expect((await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } })).status).toBe("SIGNED");
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "invoice.voided" } })).toBe(1);
+  });
+
+  it("a paid invoice cannot be voided", async () => {
+    const mou = await billable("paidvoid", "2099-06-05");
+    const [d] = await ensureInvoices(mou.id, at("2099-06-05"));
+    await markInvoicePaid(d.id, who);
+    const r = await voidInvoice(d.id, who);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("paid");
+    expect((await prisma.invoice.findUniqueOrThrow({ where: { id: d.id } })).status).toBe("PAID");
+  });
+
+  it("an unknown invoice gives a clear error, and detail returns the company", async () => {
+    const r = await markInvoicePaid("does-not-exist", who);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("not found");
+    const mou = await billable("detail", "2099-07-05");
+    const [d] = await ensureInvoices(mou.id, at("2099-07-05"));
+    const detail = await getInvoiceDetail(d.id);
+    expect(detail?.mou.client.companyName).toBe(TEST_COMPANY_PREFIX + "detail");
+    expect(await getInvoiceDetail("nope")).toBeNull();
   });
 });
