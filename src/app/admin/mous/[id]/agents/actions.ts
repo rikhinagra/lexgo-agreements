@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getRequestMeta } from "@/lib/auth/request";
 import { requireAdmin } from "@/lib/auth/session";
-import { applyAgentChange, previewAgentChange } from "@/lib/services/agent-changes";
-import { parseAgentChange } from "@/lib/validation/agent-change";
+import { applyAgentChange, previewAgentChange, resolveAgentRequest } from "@/lib/services/agent-changes";
+import { parseAgentRequest } from "@/lib/validation/agent-change";
 import type { FieldErrors } from "@/lib/validation/mou";
 
 export interface AgentChangeState {
@@ -24,12 +24,17 @@ export async function agentChangeAction(mouId: string, _prev: AgentChangeState, 
   }
   const intent = values.intent === "confirm" ? "confirm" : "review";
 
-  const parsed = parseAgentChange(values);
+  const parsed = parseAgentRequest(values);
   if (!parsed.ok) return { values, fieldErrors: parsed.fieldErrors };
 
   try {
+    // "Add 1" or "Remove 2" becomes a new total here, from the saved numbers.
+    const resolved = await resolveAgentRequest(mouId, parsed.value);
+    if (!resolved.ok) return { values, error: resolved.error };
+    const change = resolved.value;
+
     if (intent === "review") {
-      const p = await previewAgentChange(mouId, parsed.value);
+      const p = await previewAgentChange(mouId, change);
       if (!p.ok) return { values, error: p.error };
       const adj = p.value.plan.adjustment;
       return {
@@ -43,7 +48,7 @@ export async function agentChangeAction(mouId: string, _prev: AgentChangeState, 
     }
 
     const { ip } = await getRequestMeta();
-    const result = await applyAgentChange(mouId, parsed.value, values.check ?? "", { email: admin.email, ip });
+    const result = await applyAgentChange(mouId, change, values.check ?? "", { email: admin.email, ip });
     if (!result.ok) return { values, error: result.error };
     revalidatePath(`/admin/mous/${mouId}`);
     redirect(`/admin/mous/${mouId}?edited=${result.value.invoiceId ? "agentsinvoice" : "agents"}`);

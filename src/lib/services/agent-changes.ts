@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { Prisma } from "../../generated/prisma/client";
-import { agentsAt, planAgentChange, type ChangeRow, type Plan } from "../agent-change";
+import { agentsAt, planAgentChange, resolveNewTotal, type ChangeRow, type Plan } from "../agent-change";
 import { calDateToIso, dueDateFor, formatCents, toBusinessDate, yearMonthKey, type CalDate } from "../billing";
 import { prisma } from "../db/client";
-import type { AgentChangeInput } from "../validation/agent-change";
+import type { AgentChangeInput, AgentRequest } from "../validation/agent-change";
 import { writeAudit } from "./audit";
 import { reserveNumber } from "./invoices";
 import type { ServiceResult } from "./mou";
@@ -163,4 +163,17 @@ export async function getAgentTimeline(mouId: string, now = new Date()) {
   const today = toBusinessDate(now, settings.businessTimezone);
   const rows: ChangeRow[] = mou.changes.map((c) => ({ effective: fromDbDate(c.effectiveDate), agentsAfter: c.agentsAfter }));
   return { initial: mou.agents, today, current: agentsAt(mou.agents, rows, today), changes: mou.changes };
+}
+
+/** Turns "add 1" or "remove 2" into the new total, using the saved numbers. */
+export async function resolveAgentRequest(mouId: string, req: AgentRequest): Promise<ServiceResult<AgentChangeInput>> {
+  const mou = await prisma.mou.findUnique({
+    where: { id: mouId },
+    select: { agents: true, changes: { select: { effectiveDate: true, agentsAfter: true } } },
+  });
+  if (!mou) return { ok: false, error: "This agreement was not found." };
+  const rows: ChangeRow[] = mou.changes.map((c) => ({ effective: fromDbDate(c.effectiveDate), agentsAfter: c.agentsAfter }));
+  const r = resolveNewTotal(mou.agents, rows, req.mode, req.count, req.effective);
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, value: { agents: r.total, effective: req.effective, note: req.note } };
 }

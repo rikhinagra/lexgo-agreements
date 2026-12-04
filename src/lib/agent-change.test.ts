@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentsAt, billedFrom, planAgentChange, type PlanInput } from "./agent-change";
+import { agentsAt, billedFrom, planAgentChange, resolveNewTotal, type PlanInput } from "./agent-change";
 
 const d = (y: number, m: number, day: number) => ({ year: y, month: m, day });
 
@@ -118,5 +118,22 @@ describe("planAgentChange: rules", () => {
     expect(planAgentChange(withChange).ok).toBe(false); // already 3
     const p = planAgentChange({ ...withChange, newAgents: 4 });
     expect(p.ok && p.before).toBe(3);
+  });
+});
+
+describe("resolveNewTotal", () => {
+  const changes = [{ effective: d(2027, 1, 12), agentsAfter: 3 }];
+  it("adds to and removes from the number working on that day", () => {
+    expect(resolveNewTotal(2, [], "add", 1, d(2027, 1, 5))).toEqual({ ok: true, total: 3 });
+    expect(resolveNewTotal(2, [], "remove", 1, d(2027, 2, 1))).toEqual({ ok: true, total: 1 });
+    expect(resolveNewTotal(2, changes, "add", 2, d(2027, 1, 20))).toEqual({ ok: true, total: 5 });
+    expect(resolveNewTotal(2, changes, "remove", 1, d(2027, 2, 1))).toEqual({ ok: true, total: 2 });
+  });
+  it("refuses removing everyone or more than there are, and silly counts", () => {
+    expect(resolveNewTotal(2, [], "remove", 2, d(2027, 2, 1)).ok).toBe(false);
+    expect(resolveNewTotal(2, [], "remove", 5, d(2027, 2, 1)).ok).toBe(false);
+    expect(resolveNewTotal(2, [], "add", 0, d(2027, 2, 1)).ok).toBe(false);
+    expect(resolveNewTotal(2, [], "add", 1.5, d(2027, 2, 1)).ok).toBe(false);
+    expect(resolveNewTotal(499, [], "add", 2, d(2027, 2, 1)).ok).toBe(false);
   });
 });

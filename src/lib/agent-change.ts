@@ -154,3 +154,22 @@ export function planAgentChange(i: PlanInput): Plan {
     ],
   };
 }
+
+/**
+ * The admin says "add 1" or "remove 2". This works out the new total from the number working on that day,
+ * so nobody has to do the sum, and a stale screen cannot give a wrong total.
+ */
+export function resolveNewTotal(
+  base: number,
+  changes: readonly ChangeRow[],
+  mode: "add" | "remove",
+  count: number,
+  effective: CalDate,
+): { ok: true; total: number } | { ok: false; error: string } {
+  if (!Number.isInteger(count) || count < 1) return { ok: false, error: "Enter how many, from 1 up." };
+  const before = agentsAt(base, changes, effective);
+  const total = mode === "add" ? before + count : before - count;
+  if (total < 1) return { ok: false, error: `There ${before === 1 ? "is" : "are"} only ${before} on that day, so you cannot remove ${count}. To end the contract, use End contract.` };
+  if (total > 500) return { ok: false, error: "At most 500 assistants." };
+  return { ok: true, total };
+}

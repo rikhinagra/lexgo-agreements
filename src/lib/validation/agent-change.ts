@@ -37,3 +37,25 @@ export function parseAgentChange(
   if (!r.success) return { ok: false, fieldErrors: z.flattenError(r.error).fieldErrors as FieldErrors };
   return { ok: true, value: r.data };
 }
+
+/** What the admin fills in: add or remove, how many, and from which day. */
+export const agentRequestSchema = z.object({
+  mode: z.enum(["add", "remove"], { message: "Choose Add or Remove." }),
+  count: z.coerce
+    .number({ message: "Enter how many." })
+    .int("Use a whole number.")
+    .min(1, "At least 1.")
+    .max(500, "At most 500."),
+  effective: agentChangeSchema.shape.effective,
+  note: agentChangeSchema.shape.note,
+});
+
+export type AgentRequest = { mode: "add" | "remove"; count: number; effective: CalDate; note: string | null };
+
+export function parseAgentRequest(
+  data: Record<string, unknown>,
+): { ok: true; value: AgentRequest } | { ok: false; fieldErrors: FieldErrors } {
+  const r = agentRequestSchema.safeParse(data);
+  if (!r.success) return { ok: false, fieldErrors: z.flattenError(r.error).fieldErrors as FieldErrors };
+  return { ok: true, value: r.data };
+}
