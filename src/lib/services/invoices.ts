@@ -5,6 +5,7 @@ import {
 } from "../billing";
 import { prisma } from "../db/client";
 import type { InvoiceEditInput } from "../validation/invoice";
+import { agentsAt, billedFrom } from "../agent-change";
 import { writeAudit } from "./audit";
 import type { ServiceResult } from "./mou";
 import { getSettings } from "./settings";
@@ -22,7 +23,7 @@ export type DraftInvoice = { id: string; number: string; amountCents: number; ki
  * It must run inside the same transaction that saves the invoice. If the invoice is not saved,
  * the number is given back, so numbers never have gaps.
  */
-async function reserveNumber(tx: Prisma.TransactionClient, year: number, month: number): Promise<string> {
+export async function reserveNumber(tx: Prisma.TransactionClient, year: number, month: number): Promise<string> {
   const key = yearMonthKey({ year, month });
   const rows = await tx.$queryRaw<{ lastValue: number }[]>`
     INSERT INTO "InvoiceSequence" ("yearMonth", "lastValue") VALUES (${key}, 1)
@@ -31,12 +32,19 @@ async function reserveNumber(tx: Prisma.TransactionClient, year: number, month: 
   return formatInvoiceNumber({ year, month }, Number(rows[0].lastValue));
 }
 
-async function createDraft(
-  mou: Prisma.MouGetPayload<{ select: { id: true; agents: true; rateCents: true; paymentDueDays: true; isTest: true; startDate: true; endDate: true } }>,
-  due: DueInvoice,
-): Promise<DraftInvoice | null> {
+type BillableMou = Prisma.MouGetPayload<{
+  select: {
+    id: true; agents: true; rateCents: true; paymentDueDays: true; isTest: true; startDate: true; endDate: true;
+    changes: { select: { effectiveDate: true; agentsAfter: true } };
+  };
+}>;
+
+async function createDraft(mou: BillableMou, due: DueInvoice): Promise<DraftInvoice | null> {
+  // The number of assistants in force on the first day this invoice bills.
+  const from = billedFrom(due.month, fromDbDate(mou.startDate!));
+  const agents = agentsAt(mou.agents, mou.changes.map((c) => ({ effective: fromDbDate(c.effectiveDate), agentsAfter: c.agentsAfter })), from);
   const line = computeServiceLine({
-    agents: mou.agents,
+    agents,
     rateCents: mou.rateCents,
     month: due.month,
     startDate: fromDbDate(mou.startDate!),
@@ -62,7 +70,7 @@ async function createDraft(
             periodEnd: toDbDate(line.periodEnd),
             daysBilled: line.daysBilled,
             daysInMonth: line.daysInMonth,
-            agents: mou.agents,
+            agents,
             rateCents: mou.rateCents,
             amountCents: line.amountCents,
             issueDate: toDbDate(due.issueDate),
@@ -99,7 +107,9 @@ export async function ensureInvoices(mouId: string, now = new Date()): Promise<D
     where: { id: mouId, status: BILLABLE, startDate: { not: null } },
     select: {
       id: true, agents: true, rateCents: true, paymentDueDays: true, isTest: true, startDate: true, endDate: true,
-      billingMode: true, status: true, invoices: { select: { serviceYear: true, serviceMonth: true } },
+      billingMode: true, status: true,
+      changes: { select: { effectiveDate: true, agentsAfter: true } },
+      invoices: { select: { serviceYear: true, serviceMonth: true, kind: true } },
     },
   });
   if (!mou || !mou.startDate) return [];
@@ -110,7 +120,7 @@ export async function ensureInvoices(mouId: string, now = new Date()): Promise<D
     startDate: fromDbDate(mou.startDate),
     endDate: mou.endDate ? fromDbDate(mou.endDate) : null,
     billingMode: mou.billingMode,
-    alreadyInvoiced: new Set(mou.invoices.map((i) => yearMonthKey({ year: i.serviceYear, month: i.serviceMonth }))),
+    alreadyInvoiced: new Set(mou.invoices.filter((i) => i.kind !== "ADJUSTMENT").map((i) => yearMonthKey({ year: i.serviceYear, month: i.serviceMonth }))),
   });
   // Service starts once the first invoice is paid. Until then the agreement is only Signed,
   // so it gets the first invoice and nothing more. After the first payment it is Active and the

@@ -201,7 +201,11 @@ model AgentChange {
   effectiveDate DateTime @db.Date
   agentsAfter   Int
   note          String?
+  createdBy     String?
   createdAt     DateTime @default(now()) @db.Timestamptz
+
+  // The extra invoice made for this change, when there is one.
+  invoice Invoice?
 
   @@index([mouId, effectiveDate])
 }
@@ -227,6 +231,10 @@ model Invoice {
   rateCents   Int
   amountCents Int
 
+  // Set on the extra invoice that an increase in assistants makes. One invoice per change.
+  changeId String?      @unique
+  change   AgentChange? @relation(fields: [changeId], references: [id])
+
   issueDate DateTime  @db.Date
   dueDate   DateTime  @db.Date
   sentAt    DateTime? @db.Timestamptz
@@ -236,9 +244,9 @@ model Invoice {
   createdAt DateTime @default(now()) @db.Timestamptz
   updatedAt DateTime @updatedAt @db.Timestamptz
 
-  // Idempotency guard: one invoice of each kind per contract per service month.
-  // The monthly job can run twice and will never create a duplicate.
-  @@unique([mouId, serviceYear, serviceMonth, kind])
+  // Idempotency guard: one regular invoice per contract per service month, so the monthly job can run
+  // twice and never makes a duplicate. It is a partial unique index made by hand in the migration
+  // (everything except ADJUSTMENT), because a month can have several extra invoices.
   @@index([status])
 }
 

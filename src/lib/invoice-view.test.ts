@@ -25,4 +25,10 @@ describe("invoiceView", () => {
     expect(v.detail).toBe("Dec 2, 2026 to Dec 31, 2026, 30 of 31 days");
     expect(v.due).toBe("Dec 9, 2026");
   });
+  it("names the extra invoice for added assistants", () => {
+    const v = invoiceView({ ...base, kind: "ADJUSTMENT", serviceMonth: 1, periodStart: d("2027-01-16"), periodEnd: d("2027-01-31"), daysBilled: 16, daysInMonth: 31, agents: 1, amountCents: 92903 });
+    expect(v.description).toBe("Additional Virtual Assistant Services");
+    expect(v.detail).toBe("Added in January, Jan 16, 2027 to Jan 31, 2027, 16 of 31 days");
+    expect(v.period).toBe("16 of 31 days");
+  });
 });

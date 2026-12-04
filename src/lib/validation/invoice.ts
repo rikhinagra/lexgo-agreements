@@ -3,7 +3,7 @@ import { daysInMonth, dollarsToCents, isValidCalDate, type CalDate } from "../bi
 import type { FieldErrors } from "./mou";
 
 /** Reads "2026-12-02" without throwing. Returns null for anything that is not a real day. */
-function readDay(v: string): CalDate | null {
+export function readDay(v: string): CalDate | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return null;
   const d = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };

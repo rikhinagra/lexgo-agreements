@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { requireAdmin } from "@/lib/auth/session";
 import { formatCents } from "@/lib/billing";
 import { formatDate, formatDateTime, formatDay, initials } from "@/lib/format";
+import { getAgentTimeline } from "@/lib/services/agent-changes";
 import { displayStatus, getMouDetail, PRE_SIGNING_STATUSES } from "@/lib/services/mou";
 import { toHistoryItem } from "@/lib/history-view";
 import { FlashMessage } from "./flash-message";
@@ -36,6 +37,8 @@ const EDIT_MESSAGES: Record<string, { text: string; tone: "ok" | "warn" }> = {
   saved: { text: "Changes saved.", tone: "ok" },
   stopped: { text: "Changes saved. The old client link no longer works, so please send the MOU to the client again.", tone: "warn" },
   none: { text: "No changes were made.", tone: "ok" },
+  agents: { text: "The number of assistants was changed.", tone: "ok" },
+  agentsinvoice: { text: "The number of assistants was changed. A draft invoice was made for the extra days. Please check it and send it.", tone: "warn" },
 };
 
 export default async function MouDetailPage({
@@ -54,6 +57,9 @@ export default async function MouDetailPage({
   const { mou, history, historyTotal } = detail;
   const status = displayStatus(mou);
   const canChange = PRE_SIGNING_STATUSES.includes(mou.status) || mou.status === "EXPIRED";
+  const timeline = mou.signedAt ? await getAgentTimeline(mou.id) : null;
+  const agentsNow = timeline?.current ?? mou.agents;
+  const canChangeAgents = mou.status === "ACTIVE" && mou.billingMode === "ADVANCE" && !mou.endDate;
 
   return (
     <div className="fade-up space-y-7">
@@ -87,9 +93,9 @@ export default async function MouDetailPage({
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Agreement terms">
           <dl>
-            <Row label="VA agents">{mou.agents}</Row>
+            <Row label="VA agents">{agentsNow}{agentsNow !== mou.agents ? <span className="font-normal text-slate"> (started with {mou.agents})</span> : null}</Row>
             <Row label="Rate per agent">{formatCents(mou.rateCents)} per month</Row>
-            <Row label="Monthly total">{formatCents(mou.rateCents * mou.agents)}</Row>
+            <Row label="Monthly total">{formatCents(mou.rateCents * agentsNow)}</Row>
             <Row label="Billing">{mou.billingMode === "ADVANCE" ? "In advance" : "In arrears"}</Row>
             <Row label="Payment due">{mou.paymentDueDays === 0 ? "Upon receipt" : `Within ${mou.paymentDueDays} days`}</Row>
             <Row label="Governing law">{mou.governingLaw ?? "Not set"}</Row>
@@ -165,6 +171,39 @@ export default async function MouDetailPage({
           )}
         </Card>
       </div>
+
+      {timeline ? (
+        <Card title="Assistants">
+          <div className="space-y-4">
+            <ul className="divide-y divide-navy/5 text-sm">
+              <li className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0">
+                <span>Started with <strong>{timeline.initial}</strong></span>
+                <span className="text-slate">{mou.startDate ? formatDay(mou.startDate) : ""}</span>
+              </li>
+              {timeline.changes.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
+                  <span>Changed to <strong>{c.agentsAfter}</strong>{c.note ? <span className="text-slate">. {c.note}</span> : null}</span>
+                  <span className="flex flex-wrap items-center gap-3 text-slate">
+                    from {formatDay(c.effectiveDate)}
+                    {c.invoice ? (
+                      <Link href={`/admin/invoices/${c.invoice.id}`} className="font-medium text-navy underline decoration-gold decoration-2 underline-offset-4">{c.invoice.number}</Link>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {canChangeAgents ? (
+              <Link href={`/admin/mous/${mou.id}/agents`} className="btn-outline">
+                <Icon name="users" className="h-4 w-4" /> Change the number of assistants
+              </Link>
+            ) : (
+              <p className="text-sm text-slate">
+                {mou.status === "SIGNED" ? "The number of assistants can be changed after the first invoice is paid." : mou.endDate ? "This agreement is ending, so the number cannot be changed." : mou.billingMode !== "ADVANCE" ? "Changes are only built for agreements billed in advance." : ""}
+              </p>
+            )}
+          </div>
+        </Card>
+      ) : null}
 
       <Card title="History">
         <HistoryList
