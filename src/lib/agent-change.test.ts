@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { agentsAt, billedFrom, planAgentChange, resolveNewTotal, type PlanInput } from "./agent-change";
+import { agentsAt, billedFrom, planAgentChange, resolveNewTotal, type ChangeRow, type PlanInput } from "./agent-change";
+import { addDays, compareCalDate, type CalDate } from "./billing";
 
 const d = (y: number, m: number, day: number) => ({ year: y, month: m, day });
 
@@ -171,5 +172,81 @@ describe("planAgentChange: changes made out of order", () => {
     });
     expect(p.ok).toBe(false);
     expect(!p.ok && p.error).toContain("would drop");
+  });
+});
+
+describe("the exact case from the live test", () => {
+  // Started with 1. Added 1 today (Dec 3). Removed 1 from Jan 1. Then added 1 more today.
+  const today = d(2026, 12, 3);
+  const common = { status: "ACTIVE", billingMode: "ADVANCE", base: 1, rateCents: 180000, startDate: d(2026, 12, 1), endDate: null, today, invoicedMonths: new Set(["2026-12"]) };
+  it("December has 3 assistants and January has 2", () => {
+    const first = planAgentChange({ ...common, changes: [], newAgents: 2, effective: today });
+    if (!first.ok) throw new Error(first.error);
+    const second = planAgentChange({ ...common, changes: first.changesAfter, newAgents: 1, effective: d(2027, 1, 1) });
+    if (!second.ok) throw new Error(second.error);
+    expect(second.before).toBe(2);
+    const third = planAgentChange({ ...common, changes: second.changesAfter, newAgents: 3, effective: today });
+    if (!third.ok) throw new Error(third.error);
+    expect(third.before).toBe(2);
+    expect(third.adjustment?.extraAgents).toBe(1);
+    expect(third.later).toEqual([{ effective: d(2027, 1, 1), from: 1, to: 2 }]);
+    const list = third.changesAfter;
+    expect(agentsAt(1, list, d(2026, 12, 2))).toBe(1);
+    expect(agentsAt(1, list, d(2026, 12, 3))).toBe(3);
+    expect(agentsAt(1, list, d(2026, 12, 31))).toBe(3);
+    expect(agentsAt(1, list, d(2027, 1, 1))).toBe(2);
+    expect(agentsAt(1, list, d(2027, 6, 1))).toBe(2);
+  });
+});
+
+describe("any order of changes always adds up (compared with a plain day by day sum)", () => {
+  // A small seeded random generator, so a failure can be repeated.
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const today = d(2026, 12, 3);
+  const days: CalDate[] = [];
+  for (let n = 0, day = d(2026, 12, 1); n < 150; n++, day = addDays(day, 1)) days.push(day);
+
+  it("500 random runs of up to 10 changes", () => {
+    let accepted = 0;
+    let moved = 0;
+    for (let seed = 1; seed <= 500; seed++) {
+      const next = rng(seed);
+      let changes: ChangeRow[] = [];
+      // The plain model: how many assistants on each day, changed by simple adding and subtracting.
+      const model = new Map<string, number>(days.map((x) => [`${x.year}-${x.month}-${x.day}`, 1]));
+      for (let step = 0; step < 10; step++) {
+        const mode = next() < 0.6 ? "add" : "remove";
+        const count = 1 + Math.floor(next() * 2);
+        const effective = addDays(today, Math.floor(next() * 120));
+        // Try the first of the month too, because removals need it.
+        const day = next() < 0.4 ? { ...effective, day: 1 } : effective;
+        const before = agentsAt(1, changes, day);
+        const total = mode === "add" ? before + count : before - count;
+        if (total < 1) continue;
+        const plan = planAgentChange({
+          status: "ACTIVE", billingMode: "ADVANCE", base: 1, changes, rateCents: 180000, startDate: d(2026, 12, 1),
+          endDate: null, today, invoicedMonths: new Set(["2026-12"]), newAgents: total, effective: day,
+        });
+        if (!plan.ok) continue; // refused: nothing may change
+        changes = plan.changesAfter;
+        accepted += 1;
+        if (plan.later.length > 0) moved += 1;
+        const delta = mode === "add" ? count : -count;
+        for (const x of days) if (compareCalDate(x, day) >= 0) model.set(`${x.year}-${x.month}-${x.day}`, model.get(`${x.year}-${x.month}-${x.day}`)! + delta);
+        for (const x of days) {
+          const got = agentsAt(1, changes, x);
+          expect(got, `seed ${seed} step ${step} day ${x.year}-${x.month}-${x.day}`).toBe(model.get(`${x.year}-${x.month}-${x.day}`));
+          expect(got).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+    // Make sure the test really did work: many changes were saved, and many moved a planned change.
+    expect(accepted).toBeGreaterThan(1000);
+    expect(moved).toBeGreaterThan(100);
   });
 });

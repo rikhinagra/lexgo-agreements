@@ -76,6 +76,8 @@ export type Plan =
       adjustment: Adjustment | null;
       /** Changes already saved for a later day. Their totals move by the same amount. */
       later: ShiftedChange[];
+      /** The full list of changes once this one is saved, with the moved totals. */
+      changesAfter: ChangeRow[];
       monthlyAfterCents: number;
       /** Plain sentences for the preview. */
       lines: string[];
@@ -137,7 +139,7 @@ export function planAgentChange(i: PlanInput): Plan {
     const startsOnFirst = i.effective.day === 1;
     if (startsOnFirst && !i.invoicedMonths.has(key)) {
       return {
-        ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment: null, later, monthlyAfterCents,
+        ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment: null, later, changesAfter: afterList, monthlyAfterCents,
         lines: [
           `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
           `No extra invoice is needed. The invoice for that month will already bill ${i.newAgents} assistants, ${formatCents(i.newAgents * i.rateCents)}.`,
@@ -151,7 +153,7 @@ export function planAgentChange(i: PlanInput): Plan {
       daysInMonth: daysInMonth(month.year, month.month), amountCents: line.amountCents,
     };
     return {
-      ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment, later, monthlyAfterCents,
+      ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment, later, changesAfter: afterList, monthlyAfterCents,
       lines: [
         `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
         `A new draft invoice is made for the ${extra === 1 ? "extra assistant" : `${extra} extra assistants`} for ${line.daysBilled} of ${adjustment.daysInMonth} days: ${formatCents(line.amountCents)}. You check it, then send it.`,
@@ -172,7 +174,7 @@ export function planAgentChange(i: PlanInput): Plan {
   }
   const monthlyAfterCents = agentsAt(i.base, afterList, i.effective) * i.rateCents;
   return {
-    ok: true, kind: "remove", before, after: i.newAgents, effective: i.effective, adjustment: null, later, monthlyAfterCents,
+    ok: true, kind: "remove", before, after: i.newAgents, effective: i.effective, adjustment: null, later, changesAfter: afterList, monthlyAfterCents,
     lines: [
       `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
       `Until then nothing changes, and nothing is refunded.`,

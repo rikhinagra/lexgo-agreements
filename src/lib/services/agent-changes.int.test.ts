@@ -161,6 +161,33 @@ describe("safety", () => {
     expect(await prisma.invoice.count({ where: { mouId: mou.id, kind: "ADJUSTMENT" } })).toBe(1);
   });
 
+  it("the live case: start with 1, add 1 today, remove 1 next month, add 1 more today, then add on another day", async () => {
+    const mou = await active("safe6", "2099-01-03", { agents: "1" });
+    expect((await change(mou.id, "2", "2099-01-10", "2099-01-10")).ok).toBe(true); // add 1 today
+    expect((await change(mou.id, "1", "2099-02-01", "2099-01-10")).ok).toBe(true); // remove 1 from Feb 1
+    expect((await change(mou.id, "3", "2099-01-10", "2099-01-10")).ok).toBe(true); // add 1 more today
+    // A random later day in January, then a day in March.
+    expect((await change(mou.id, "4", "2099-01-25", "2099-01-10")).ok).toBe(true);
+    expect((await change(mou.id, "5", "2099-03-14", "2099-01-10")).ok).toBe(true);
+    const t = await getAgentTimeline(mou.id, at("2099-01-10"));
+    expect(t?.current).toBe(3); // January 10 onwards
+    const counts = (d: string) => prisma.agentChange.findMany({ where: { mouId: mou.id, effectiveDate: { lte: new Date(`${d}T00:00:00Z`) } }, orderBy: [{ effectiveDate: "desc" }, { createdAt: "desc" }], take: 1 }).then((r) => r[0]?.agentsAfter ?? 1);
+    expect(await counts("2099-01-09")).toBe(1);
+    expect(await counts("2099-01-10")).toBe(3);
+    expect(await counts("2099-01-31")).toBe(4);
+    expect(await counts("2099-02-01")).toBe(3); // the removal moved up by the two that were added
+    expect(await counts("2099-03-14")).toBe(5);
+    // Four extra invoices, one per addition, each for the extra people only (the last one went from 3 to 5).
+    const extras = await prisma.invoice.findMany({ where: { mouId: mou.id, kind: "ADJUSTMENT" }, orderBy: { createdAt: "asc" } });
+    expect(extras.map((e) => e.agents)).toEqual([1, 1, 1, 2]);
+    // Each month bills the number working on its first day.
+    await ensureInvoices(mou.id, at("2099-02-01"));
+    await ensureInvoices(mou.id, at("2099-03-01"));
+    await ensureInvoices(mou.id, at("2099-04-01"));
+    const regular = await prisma.invoice.findMany({ where: { mouId: mou.id, kind: { not: "ADJUSTMENT" } }, orderBy: { issueDate: "asc" } });
+    expect(regular.map((i) => [i.serviceMonth, i.agents])).toEqual([[1, 1], [2, 3], [3, 3], [4, 5]]);
+  });
+
   it("a change made before an already planned one moves the planned one, and nothing goes wrong", async () => {
     // The real case: one added today, a drop planned for the 1st of next month, then another added today.
     const mou = await active("safe5", "2099-01-03");
