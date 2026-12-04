@@ -103,15 +103,11 @@ describe("planAgentChange: rules", () => {
     expect(planAgentChange({ ...base, billingMode: "ARREARS" }).ok).toBe(false);
     expect(planAgentChange({ ...base, endDate: d(2027, 2, 9) }).ok).toBe(false);
   });
-  it("refuses the same number, a silly number, and a change on or before an earlier change", () => {
+  it("refuses the same number and a silly number", () => {
     expect(planAgentChange({ ...base, newAgents: 2 }).ok).toBe(false);
     expect(planAgentChange({ ...base, newAgents: 0 }).ok).toBe(false);
     expect(planAgentChange({ ...base, newAgents: 501 }).ok).toBe(false);
     expect(planAgentChange({ ...base, newAgents: 1.5 }).ok).toBe(false);
-    const withChange = { ...base, changes: [{ effective: d(2027, 1, 20), agentsAfter: 3 }], newAgents: 4 };
-    expect(planAgentChange({ ...withChange, effective: d(2027, 1, 20) }).ok).toBe(false);
-    expect(planAgentChange({ ...withChange, effective: d(2027, 1, 18) }).ok).toBe(false);
-    expect(planAgentChange({ ...withChange, effective: d(2027, 1, 25) }).ok).toBe(true);
   });
   it("compares with the number in force on that day, not the first number", () => {
     const withChange = { ...base, changes: [{ effective: d(2027, 1, 12), agentsAfter: 3 }], newAgents: 3, effective: d(2027, 1, 25) };
@@ -135,5 +131,45 @@ describe("resolveNewTotal", () => {
     expect(resolveNewTotal(2, [], "add", 0, d(2027, 2, 1)).ok).toBe(false);
     expect(resolveNewTotal(2, [], "add", 1.5, d(2027, 2, 1)).ok).toBe(false);
     expect(resolveNewTotal(499, [], "add", 2, d(2027, 2, 1)).ok).toBe(false);
+  });
+});
+
+describe("planAgentChange: changes made out of order", () => {
+  // The client has 2 now. One was added today and a drop to 1 is planned for Feb 1.
+  const withPlanned: PlanInput = {
+    ...base,
+    changes: [{ effective: d(2027, 1, 10), agentsAfter: 3 }, { effective: d(2027, 2, 1), agentsAfter: 2 }],
+    newAgents: 4,
+    effective: d(2027, 1, 10),
+    invoicedMonths: new Set(["2026-12", "2027-01"]),
+  };
+  it("a second change on the same day follows the first one", () => {
+    const p = planAgentChange(withPlanned);
+    expect(p.ok).toBe(true);
+    if (p.ok) {
+      expect(p.before).toBe(3);
+      expect(p.after).toBe(4);
+      expect(p.adjustment?.extraAgents).toBe(1);
+    }
+  });
+  it("moves a change planned for a later day by the same amount, and says so", () => {
+    const p = planAgentChange(withPlanned);
+    expect(p.ok && p.later).toEqual([{ effective: d(2027, 2, 1), from: 2, to: 3 }]);
+    expect(p.ok && p.lines.join(" ")).toContain("moves from 2 to 3");
+    // The monthly total from next month is worked out with the moved number: 3 assistants from Feb 1.
+    expect(p.ok && p.monthlyAfterCents).toBe(540000);
+  });
+  it("adding on an earlier day than a planned change is allowed", () => {
+    const p = planAgentChange({ ...base, changes: [{ effective: d(2027, 2, 1), agentsAfter: 1 }], newAgents: 3, effective: d(2027, 1, 16) });
+    expect(p.ok).toBe(true);
+    expect(p.ok && p.later).toEqual([{ effective: d(2027, 2, 1), from: 1, to: 2 }]);
+  });
+  it("refuses a change that would push a planned change below 1", () => {
+    // 3 assistants now, a drop to 1 on Feb 1. Removing 2 on Feb 1 first would make that planned change -1.
+    const p = planAgentChange({
+      ...base, base: 3, changes: [{ effective: d(2027, 3, 1), agentsAfter: 1 }], newAgents: 1, effective: d(2027, 2, 1), invoicedMonths: new Set(["2027-01"]),
+    });
+    expect(p.ok).toBe(false);
+    expect(!p.ok && p.error).toContain("would drop");
   });
 });

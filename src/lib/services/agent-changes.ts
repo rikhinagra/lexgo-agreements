@@ -29,7 +29,7 @@ async function loadFor(db: Db, mouId: string, input: AgentChangeInput, now: Date
     select: {
       id: true, status: true, billingMode: true, agents: true, rateCents: true, startDate: true, endDate: true,
       paymentDueDays: true, isTest: true,
-      changes: { select: { effectiveDate: true, agentsAfter: true } },
+      changes: { select: { id: true, effectiveDate: true, agentsAfter: true }, orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }] },
       invoices: { select: { serviceYear: true, serviceMonth: true, kind: true } },
     },
   });
@@ -57,7 +57,7 @@ async function loadFor(db: Db, mouId: string, input: AgentChangeInput, now: Date
 function fingerprint(plan: Extract<Plan, { ok: true }>): string {
   const a = plan.adjustment;
   return createHash("sha256")
-    .update(JSON.stringify([plan.kind, plan.before, plan.after, calDateToIso(plan.effective), a && [a.extraAgents, a.days, a.amountCents, calDateToIso(a.from), calDateToIso(a.to)], plan.monthlyAfterCents]))
+    .update(JSON.stringify([plan.kind, plan.before, plan.after, calDateToIso(plan.effective), a && [a.extraAgents, a.days, a.amountCents, calDateToIso(a.from), calDateToIso(a.to)], plan.later.map((c) => [calDateToIso(c.effective), c.from, c.to]), plan.monthlyAfterCents]))
     .digest("hex")
     .slice(0, 20);
 }
@@ -92,6 +92,13 @@ export async function applyAgentChange(
         const plan = state.plan;
         if (fingerprint(plan) !== check) {
           return { ok: false as const, error: "The numbers changed since you reviewed them. Please review again." };
+        }
+
+        // Changes already planned for later days move by the same amount, so the totals stay true.
+        for (const c of plan.later) {
+          const row = state.mou.changes.find((r) => calDateToIso(fromDbDate(r.effectiveDate)) === calDateToIso(c.effective) && r.agentsAfter === c.from);
+          if (!row) return { ok: false as const, error: BUSY_MESSAGE };
+          await tx.agentChange.update({ where: { id: row.id }, data: { agentsAfter: c.to } });
         }
 
         const change = await tx.agentChange.create({
@@ -139,6 +146,7 @@ export async function applyAgentChange(
             effective: calDateToIso(plan.effective),
             ...(invoiceNumber && adj ? { invoice: invoiceNumber, amount: formatCents(adj.amountCents) } : {}),
             ...(input.note ? { note: input.note } : {}),
+            ...(plan.later.length ? { movedLater: plan.later.map((c) => `${calDateToIso(c.effective)}: ${c.from} to ${c.to}`).join("; ") } : {}),
           },
           ip: actor.ip ?? null,
         });
@@ -156,7 +164,7 @@ export async function applyAgentChange(
 export async function getAgentTimeline(mouId: string, now = new Date()) {
   const mou = await prisma.mou.findUnique({
     where: { id: mouId },
-    select: { agents: true, changes: { orderBy: { effectiveDate: "asc" }, include: { invoice: { select: { id: true, number: true, amountCents: true } } } } },
+    select: { agents: true, changes: { orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }], include: { invoice: { select: { id: true, number: true, amountCents: true } } } } },
   });
   if (!mou) return null;
   const settings = await getSettings();
@@ -169,7 +177,7 @@ export async function getAgentTimeline(mouId: string, now = new Date()) {
 export async function resolveAgentRequest(mouId: string, req: AgentRequest): Promise<ServiceResult<AgentChangeInput>> {
   const mou = await prisma.mou.findUnique({
     where: { id: mouId },
-    select: { agents: true, changes: { select: { effectiveDate: true, agentsAfter: true } } },
+    select: { agents: true, changes: { select: { effectiveDate: true, agentsAfter: true }, orderBy: [{ effectiveDate: "asc" }, { createdAt: "asc" }] } },
   });
   if (!mou) return { ok: false, error: "This agreement was not found." };
   const rows: ChangeRow[] = mou.changes.map((c) => ({ effective: fromDbDate(c.effectiveDate), agentsAfter: c.agentsAfter }));

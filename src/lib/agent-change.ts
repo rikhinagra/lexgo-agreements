@@ -9,6 +9,13 @@ export interface ChangeRow {
   agentsAfter: number;
 }
 
+/** A change that is already saved for a later day, and what it becomes when an earlier change is made. */
+export interface ShiftedChange {
+  effective: CalDate;
+  from: number;
+  to: number;
+}
+
 const same = (a: CalDate, b: CalDate) => compareCalDate(a, b) === 0;
 const monthOf = (d: CalDate) => ({ year: d.year, month: d.month });
 
@@ -67,6 +74,8 @@ export type Plan =
       after: number;
       effective: CalDate;
       adjustment: Adjustment | null;
+      /** Changes already saved for a later day. Their totals move by the same amount. */
+      later: ShiftedChange[];
       monthlyAfterCents: number;
       /** Plain sentences for the preview. */
       lines: string[];
@@ -89,13 +98,27 @@ export function planAgentChange(i: PlanInput): Plan {
   if (i.endDate) return fail("This agreement is ending, so the number of assistants cannot be changed.");
   if (!Number.isInteger(i.newAgents) || i.newAgents < 1 || i.newAgents > 500) return fail("Enter a number of assistants from 1 to 500.");
 
+  // The list must come in saved order. Changes on the same day keep that order.
   const sorted = [...i.changes].sort((a, b) => compareCalDate(a.effective, b.effective));
-  const latest = sorted.length ? sorted[sorted.length - 1].effective : null;
-  if (latest && compareCalDate(i.effective, latest) <= 0) {
-    return fail(`There is already a change on or after ${formatLongDate(latest)}. Choose a later day.`);
-  }
   const before = agentsAt(i.base, sorted, i.effective);
   if (i.newAgents === before) return fail(`There are already ${before} assistants on that day. Enter a different number.`);
+
+  // A change on an earlier day moves the totals of the changes already planned for later days by the same amount.
+  const delta = i.newAgents - before;
+  const later: ShiftedChange[] = [];
+  for (const c of sorted) {
+    if (compareCalDate(c.effective, i.effective) <= 0) continue;
+    const to = c.agentsAfter + delta;
+    if (to < 1) return fail(`The change planned for ${formatLongDate(c.effective)} would drop to ${to}. Change that one first.`);
+    if (to > 500) return fail("At most 500 assistants.");
+    later.push({ effective: c.effective, from: c.agentsAfter, to });
+  }
+  const shiftedLines = later.map((c) => `The change already planned for ${formatLongDate(c.effective)} moves from ${c.from} to ${c.to} assistants.`);
+  const afterList: ChangeRow[] = [
+    ...sorted.filter((c) => compareCalDate(c.effective, i.effective) <= 0),
+    { effective: i.effective, agentsAfter: i.newAgents },
+    ...later.map((c) => ({ effective: c.effective, agentsAfter: c.to })),
+  ];
 
   const firstThisMonth = firstOfMonth(monthOf(i.today));
   if (compareCalDate(i.effective, i.startDate) < 0) return fail("The change cannot start before the agreement started.");
@@ -109,14 +132,16 @@ export function planAgentChange(i: PlanInput): Plan {
       return fail("Choose a day in this month or later. For an earlier day, edit the invoice by hand.");
     }
     const extra = i.newAgents - before;
-    const monthlyAfterCents = i.newAgents * i.rateCents;
+    const nextFirst = firstOfMonth({ year: month.month === 12 ? month.year + 1 : month.year, month: month.month === 12 ? 1 : month.month + 1 });
+    const monthlyAfterCents = agentsAt(i.base, afterList, nextFirst) * i.rateCents;
     const startsOnFirst = i.effective.day === 1;
     if (startsOnFirst && !i.invoicedMonths.has(key)) {
       return {
-        ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment: null, monthlyAfterCents,
+        ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment: null, later, monthlyAfterCents,
         lines: [
           `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
-          `No extra invoice is needed. The invoice for that month will already bill ${i.newAgents} assistants, ${formatCents(monthlyAfterCents)}.`,
+          `No extra invoice is needed. The invoice for that month will already bill ${i.newAgents} assistants, ${formatCents(i.newAgents * i.rateCents)}.`,
+          ...shiftedLines,
         ],
       };
     }
@@ -126,10 +151,11 @@ export function planAgentChange(i: PlanInput): Plan {
       daysInMonth: daysInMonth(month.year, month.month), amountCents: line.amountCents,
     };
     return {
-      ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment, monthlyAfterCents,
+      ok: true, kind: "add", before, after: i.newAgents, effective: i.effective, adjustment, later, monthlyAfterCents,
       lines: [
         `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
         `A new draft invoice is made for the ${extra === 1 ? "extra assistant" : `${extra} extra assistants`} for ${line.daysBilled} of ${adjustment.daysInMonth} days: ${formatCents(line.amountCents)}. You check it, then send it.`,
+        ...shiftedLines,
         `From the next monthly invoice, the monthly total is ${formatCents(monthlyAfterCents)}.`,
       ],
     };
@@ -144,12 +170,13 @@ export function planAgentChange(i: PlanInput): Plan {
   if (i.invoicedMonths.has(key)) {
     return fail("The invoice for that month already exists. Edit that draft invoice, or choose a later month.");
   }
-  const monthlyAfterCents = i.newAgents * i.rateCents;
+  const monthlyAfterCents = agentsAt(i.base, afterList, i.effective) * i.rateCents;
   return {
-    ok: true, kind: "remove", before, after: i.newAgents, effective: i.effective, adjustment: null, monthlyAfterCents,
+    ok: true, kind: "remove", before, after: i.newAgents, effective: i.effective, adjustment: null, later, monthlyAfterCents,
     lines: [
       `From ${formatLongDate(i.effective)} there will be ${i.newAgents} assistants (now ${before}).`,
       `Until then nothing changes, and nothing is refunded.`,
+      ...shiftedLines,
       `From that month the monthly invoice is ${formatCents(monthlyAfterCents)}.`,
     ],
   };
