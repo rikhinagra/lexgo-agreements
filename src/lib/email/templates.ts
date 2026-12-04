@@ -227,15 +227,18 @@ ${openButton(input.link, "Open the invoice")}`, TEAM_FOOTER);
 export function dailyJobEmail(input: {
   drafts: { company: string; number: string; amount: string }[];
   overdue: { company: string; number: string; amount: string; due: string }[];
+  ended: { company: string; lastDay: string }[];
   problems: number;
   link: string;
 }) {
   const list = (items: string[][]) => items.map((row) => row.join("  |  "));
   const draftLines = list(input.drafts.map((d) => [d.company, d.number, d.amount]));
   const overdueLines = list(input.overdue.map((o) => [o.company, o.number, o.amount, `due ${o.due}`]));
+  const endedLines = list(input.ended.map((e) => [e.company, `last day ${e.lastDay}`]));
   const bits: string[] = [];
   if (input.drafts.length) bits.push(`${input.drafts.length} new draft ${input.drafts.length === 1 ? "invoice" : "invoices"}`);
   if (input.overdue.length) bits.push(`${input.overdue.length} overdue`);
+  if (input.ended.length) bits.push(`${input.ended.length} ended`);
   if (input.problems) bits.push(`${input.problems} ${input.problems === 1 ? "problem" : "problems"}`);
   const subject = `Invoices to check: ${bits.join(", ")}`;
 
@@ -248,6 +251,7 @@ export function dailyJobEmail(input: {
 <p style="margin:0;font-size:15px;line-height:1.6;">Nothing was sent to any client. Please open each one and check it.</p>
 ${block("New draft invoices", "Open each draft, check it, then press Send invoice.", draftLines)}
 ${block("Overdue invoices", "These were sent and are past their due date. Please follow up with the client.", overdueLines)}
+${block("Agreements that ended", "The last day has passed. No more invoices are made for these.", endedLines)}
 ${input.problems ? `<p style="margin:24px 0 0;padding:12px 14px;background:#fdecec;border-radius:8px;font-size:14px;line-height:1.5;">${input.problems} ${input.problems === 1 ? "agreement" : "agreements"} could not be checked today. The job tries again tomorrow.</p>` : ""}
 ${openButton(input.link, "Open LexGo Agreements")}`, TEAM_FOOTER);
   const text = [
@@ -256,6 +260,7 @@ ${openButton(input.link, "Open LexGo Agreements")}`, TEAM_FOOTER);
     `Nothing was sent to any client. Please open each one and check it.`,
     ...(draftLines.length ? [``, `New draft invoices (check, then press Send invoice):`, ...draftLines.map((l) => `- ${l}`)] : []),
     ...(overdueLines.length ? [``, `Overdue invoices (please follow up):`, ...overdueLines.map((l) => `- ${l}`)] : []),
+    ...(endedLines.length ? [``, `Agreements that ended (no more invoices):`, ...endedLines.map((l) => `- ${l}`)] : []),
     ...(input.problems ? [``, `${input.problems} agreement(s) could not be checked today. The job tries again tomorrow.`] : []),
     ``,
     `Open: ${input.link}`,

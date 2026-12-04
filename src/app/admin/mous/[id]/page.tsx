@@ -11,6 +11,7 @@ import { displayStatus, getMouDetail, PRE_SIGNING_STATUSES } from "@/lib/service
 import { toHistoryItem } from "@/lib/history-view";
 import { FlashMessage } from "./flash-message";
 import { HistoryList } from "./history-list";
+import { CancelEnding } from "./cancel-ending";
 import { LinkPanel } from "./link-panel";
 
 export const metadata: Metadata = { title: "MOU details" };
@@ -38,6 +39,8 @@ const EDIT_MESSAGES: Record<string, { text: string; tone: "ok" | "warn" }> = {
   stopped: { text: "Changes saved. The old client link no longer works, so please send the MOU to the client again.", tone: "warn" },
   none: { text: "No changes were made.", tone: "ok" },
   agents: { text: "The number of assistants was changed.", tone: "ok" },
+  ending: { text: "The agreement is set to end. The last day is shown below.", tone: "warn" },
+  endingcancelled: { text: "The ending was cancelled. The agreement carries on.", tone: "ok" },
   agentsinvoice: { text: "The number of assistants was changed. A draft invoice was made for the extra days. Please check it and send it.", tone: "warn" },
 };
 
@@ -202,6 +205,28 @@ export default async function MouDetailPage({
               </p>
             )}
           </div>
+        </Card>
+      ) : null}
+
+      {mou.signedAt ? (
+        <Card title="Ending the contract">
+          {mou.status === "TERMINATED" ? (
+            <p className="text-sm text-slate">This agreement ended{mou.endDate ? <> on <strong className="text-navy">{formatDay(mou.endDate)}</strong></> : null}. No more invoices are made.</p>
+          ) : mou.endDate ? (
+            <div className="space-y-4">
+              <p className="rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm text-navy">
+                This agreement is <strong>ending</strong>.{mou.terminationNoticeAt ? <> Notice was given on {formatDate(mou.terminationNoticeAt)}.</> : null} The last day of service is <strong>{formatDay(mou.endDate)}</strong>.
+              </p>
+              <CancelEnding mouId={mou.id} lastDay={formatDay(mou.endDate)} />
+            </div>
+          ) : ["ACTIVE", "SIGNED"].includes(mou.status) && mou.billingMode === "ADVANCE" ? (
+            <div className="space-y-4">
+              <p className="text-sm text-slate">Either side can end the agreement with 30 days&apos; notice. The app works out the last day and the final invoice for you.</p>
+              <Link href={`/admin/mous/${mou.id}/end`} className="btn-danger">End this contract</Link>
+            </div>
+          ) : (
+            <p className="text-sm text-slate">Ending is only built for agreements billed in advance.</p>
+          )}
         </Card>
       ) : null}
 

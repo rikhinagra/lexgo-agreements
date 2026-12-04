@@ -1,0 +1,31 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Spinner } from "@/components/icons";
+import { cancelEndingAction, type CancelEndState } from "./end/actions";
+
+export function CancelEnding({ mouId, lastDay }: { mouId: string; lastDay: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<CancelEndState, FormData>(
+    cancelEndingAction.bind(null, mouId) as (s: CancelEndState, f: FormData) => Promise<CancelEndState>, {},
+  );
+  return (
+    <div className="space-y-3">
+      <button type="button" className="btn-outline" onClick={() => setOpen(true)}>Cancel the ending</button>
+      {state.error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{state.error}</p> : null}
+      <ConfirmDialog
+        open={open}
+        tone="ok"
+        onClose={() => setOpen(false)}
+        title="Cancel the ending?"
+        description={<p>The agreement will carry on, and the last day ({lastDay}) is removed. You can end it again later.</p>}
+      >
+        <button type="button" className="btn-outline" onClick={() => setOpen(false)} disabled={pending}>Keep the ending</button>
+        <form action={action} className="contents">
+          <button className="btn-gold" disabled={pending}>{pending ? (<><Spinner /> Working</>) : "Yes, cancel the ending"}</button>
+        </form>
+      </ConfirmDialog>
+    </div>
+  );
+}

@@ -137,7 +137,7 @@ describe("monthly drafts", () => {
     const active = await agreement("md5", "2099-12-05", "ACTIVE");
     const fn = mockFetch();
     const r = await runDailyJob(at("2099-12-20"), { mouIds: [active.id] });
-    expect(r).toEqual({ overdue: 0, drafted: 0, problems: 0, emailed: false });
+    expect(r).toEqual({ overdue: 0, drafted: 0, ended: 0, problems: 0, emailed: false });
     expect(fn).not.toHaveBeenCalled();
   });
 });
