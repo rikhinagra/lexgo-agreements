@@ -5,6 +5,13 @@ import { useActionState, useState } from "react";
 import { Icon, Spinner } from "@/components/icons";
 import { endAction, type EndState } from "./actions";
 
+/** Pressing Enter in a box must never confirm by accident. Confirm is only pressed with a click. */
+function noEnterConfirm(previewShown: boolean) {
+  return (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (previewShown && e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+  };
+}
+
 export function EndForm({ mouId, today }: { mouId: string; today: string }) {
   const [state, formAction, pending] = useActionState<EndState, FormData>(endAction.bind(null, mouId), {});
   const [editedAfter, setEditedAfter] = useState<EndState | null>(null);
@@ -15,7 +22,7 @@ export function EndForm({ mouId, today }: { mouId: string; today: string }) {
   const touch = () => setEditedAfter(state);
 
   return (
-    <form action={formAction} className="card space-y-6">
+    <form action={formAction} onKeyDown={noEnterConfirm(Boolean(preview))} className="card space-y-6">
       <div>
         <label className="label" htmlFor="notice">The day the client gave notice</label>
         <input className="input max-w-xs" id="notice" name="notice" type="date" defaultValue={state.values?.notice ?? today} onChange={touch} required />
@@ -46,9 +53,12 @@ export function EndForm({ mouId, today }: { mouId: string; today: string }) {
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        <button name="intent" value="review" className={preview ? "btn-outline" : "btn-gold"} disabled={pending}>
-          {pending ? (<><Spinner /> Working</>) : preview ? "Review again" : "Review"}
-        </button>
+        {/* While the yellow box is showing, the choices are Confirm (inside it) or Cancel. Changing a field brings Review back. */}
+        {!preview ? (
+          <button name="intent" value="review" className="btn-gold" disabled={pending}>
+            {pending ? (<><Spinner /> Working</>) : "Review"}
+          </button>
+        ) : null}
         <Link href={`/admin/mous/${mouId}`} className="btn-outline">Cancel</Link>
       </div>
     </form>

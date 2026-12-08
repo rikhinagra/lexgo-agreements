@@ -7,6 +7,13 @@ import { agentChangeAction, type AgentChangeState } from "./actions";
 
 type Mode = "add" | "remove";
 
+/** Pressing Enter in a box must never confirm by accident. Confirm is only pressed with a click. */
+function noEnterConfirm(previewShown: boolean) {
+  return (e: React.KeyboardEvent<HTMLFormElement>) => {
+    if (previewShown && e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault();
+  };
+}
+
 export function AgentsForm({
   mouId, current, since, planned, addDay, removeDay,
 }: {
@@ -39,7 +46,7 @@ export function AgentsForm({
   };
 
   return (
-    <form action={formAction} className="card space-y-6">
+    <form action={formAction} onKeyDown={noEnterConfirm(Boolean(preview))} className="card space-y-6">
       <div className="rounded-xl bg-cream px-5 py-4">
         <p className="text-sm text-slate">Working now</p>
         <p className="font-display text-2xl font-bold">{current} {current === 1 ? "assistant" : "assistants"}</p>
@@ -110,9 +117,12 @@ export function AgentsForm({
       ) : null}
 
       <div className="flex flex-wrap gap-3">
-        <button name="intent" value="review" className={preview ? "btn-outline" : "btn-gold"} disabled={pending}>
-          {pending ? (<><Spinner /> Working</>) : preview ? "Review again" : "Review the change"}
-        </button>
+        {/* While the yellow box is showing, the choices are Confirm (inside it) or Cancel. Changing a field brings Review back. */}
+        {!preview ? (
+          <button name="intent" value="review" className="btn-gold" disabled={pending}>
+            {pending ? (<><Spinner /> Working</>) : "Review"}
+          </button>
+        ) : null}
         <Link href={`/admin/mous/${mouId}`} className="btn-outline">Cancel</Link>
       </div>
     </form>
