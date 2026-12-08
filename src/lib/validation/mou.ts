@@ -51,11 +51,15 @@ export const createMouSchema = z.object({
     .default([])
     .transform((list) => list.map((e) => e.trim().toLowerCase()).filter((e) => e !== "")),
   billingMode: z.enum(["ADVANCE", "ARREARS"], { message: "Choose a billing timing." }),
-  paymentDueDays: z.coerce
-    .number({ message: "Enter the payment due days." })
-    .int("Payment due days must be a whole number.")
-    .min(0, "Use 0 or more days.")
-    .max(90, "Use at most 90 days."),
+  // A blank box must not quietly become 0 days (due on receipt).
+  paymentDueDays: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? Number.NaN : v),
+    z.coerce
+      .number({ message: "Enter the payment due days." })
+      .int("Payment due days must be a whole number.")
+      .min(0, "Use 0 or more days.")
+      .max(90, "Use at most 90 days."),
+  ),
   governingLaw: requiredText("Governing law", 2, 120),
   paymentMethod: requiredText("Payment method", 2, 200),
   customScope: optionalText(300),

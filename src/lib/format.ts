@@ -37,6 +37,7 @@ const ACTION_LABELS: Record<string, string> = {
   "invoice.email_failed": "Invoice email failed",
   "invoice.team_emailed": "Team told the invoice was sent",
   "invoice.team_email_failed": "Email to the team about the invoice failed",
+  "settings.updated": "Settings changed",
   "mou.ending": "Agreement set to end",
   "mou.ending_cancelled": "Ending cancelled",
   "mou.ending_emailed": "Ending confirmation emailed to the client",

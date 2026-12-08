@@ -12,8 +12,19 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  // Makes the preview picture address a full web address, which link previews need.
+  metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   title: { default: "LexGo Agreements", template: "%s | LexGo Agreements" },
-  description: "MOU signing and invoicing for LexGo Solutions.",
+  description: "Agreements and billing, made simple.",
+  applicationName: "LexGo Agreements",
+  // The preview picture is the same for every page. It never carries a client name.
+  openGraph: {
+    type: "website",
+    siteName: "LexGo Agreements",
+    title: "LexGo Agreements",
+    description: "Agreements and billing, made simple.",
+  },
+  twitter: { card: "summary_large_image", title: "LexGo Agreements", description: "Agreements and billing, made simple." },
   // Internal tool, keep it out of search engines.
   robots: { index: false, follow: false },
 };

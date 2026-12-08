@@ -19,7 +19,7 @@ function shell(bodyHtml: string, footer: string = CLIENT_FOOTER): string {
   return `<!doctype html>
 <html><body style="margin:0;padding:24px;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:${NAVY};">
 <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;">
-<p style="margin:0 0 24px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:${SLATE};">LexGo Solutions</p>
+<p style="margin:0 0 28px;line-height:1;"><span style="display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;color:${NAVY};">LexGo</span><span style="display:block;margin-top:5px;font-size:10px;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:#b8942a;">Agreements</span></p>
 ${bodyHtml}
 <p style="margin:32px 0 0;font-size:12px;color:${SLATE};line-height:1.5;">${escapeHtml(footer)}</p>
 </div></body></html>`;
