@@ -39,8 +39,12 @@ const EDIT_MESSAGES: Record<string, { text: string; tone: "ok" | "warn" }> = {
   stopped: { text: "Changes saved. The old client link no longer works, so please send the MOU to the client again.", tone: "warn" },
   none: { text: "No changes were made.", tone: "ok" },
   agents: { text: "The number of assistants was changed.", tone: "ok" },
-  ending: { text: "The agreement is set to end. The last day is shown below.", tone: "warn" },
-  endingcancelled: { text: "The ending was cancelled. The agreement carries on.", tone: "ok" },
+  ending: { text: "The agreement is set to end. The client was emailed a confirmation. The last day is shown below.", tone: "warn" },
+  endingnomail: { text: "The agreement is set to end. No email was sent to the client, as you chose. The last day is shown below.", tone: "warn" },
+  endingmailfailed: { text: "The agreement is set to end, but the confirmation email to the client could not be sent. Please tell the client yourself. The last day is shown below.", tone: "warn" },
+  endingcancelled: { text: "The ending was cancelled. The client was emailed that the agreement carries on.", tone: "ok" },
+  endingcancellednomail: { text: "The ending was cancelled. No email was sent to the client, as you chose.", tone: "ok" },
+  endingcancelledmailfailed: { text: "The ending was cancelled, but the email to the client could not be sent. Please tell the client yourself.", tone: "warn" },
   agentsinvoice: { text: "The number of assistants was changed. A draft invoice was made for the extra days. Please check it and send it.", tone: "warn" },
 };
 

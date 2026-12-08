@@ -81,7 +81,7 @@ export async function applyEnding(
   check: string,
   actor: Actor,
   now = new Date(),
-): Promise<ServiceResult<{ lastDay: CalDate }>> {
+): Promise<ServiceResult<{ lastDay: CalDate; notice: CalDate }>> {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -105,7 +105,7 @@ export async function applyEnding(
           detail: { notice: calDateToIso(plan.notice), lastDay: calDateToIso(plan.lastDay), ...(note ? { note } : {}) },
           ip: actor.ip ?? null,
         });
-        return { ok: true as const, value: { lastDay: plan.lastDay } };
+        return { ok: true as const, value: { lastDay: plan.lastDay, notice: plan.notice } };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 20_000 },
     );
@@ -116,7 +116,7 @@ export async function applyEnding(
 }
 
 /** The client changed their mind. Not possible once a final invoice exists, because that month is then already billed in part. */
-export async function cancelEnding(mouId: string, actor: Actor): Promise<ServiceResult<null>> {
+export async function cancelEnding(mouId: string, actor: Actor): Promise<ServiceResult<{ wasLastDay: Date }>> {
   try {
     return await prisma.$transaction(
       async (tx) => {
@@ -134,7 +134,7 @@ export async function cancelEnding(mouId: string, actor: Actor): Promise<Service
           actor: actor.email, action: "mou.ending_cancelled", entityType: "Mou", entityId: mouId,
           detail: { was: calDateToIso(fromDbDate(mou.endDate)) }, ip: actor.ip ?? null,
         });
-        return { ok: true as const, value: null };
+        return { ok: true as const, value: { wasLastDay: mou.endDate } };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 20_000 },
     );

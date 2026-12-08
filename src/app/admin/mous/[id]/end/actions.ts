@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getRequestMeta } from "@/lib/auth/request";
 import { requireAdmin } from "@/lib/auth/session";
 import { applyEnding, cancelEnding, previewEnding } from "@/lib/services/termination";
+import { emailEndingChange } from "@/lib/services/termination-email";
 import { readDay } from "@/lib/validation/invoice";
 import type { FieldErrors } from "@/lib/validation/mou";
 
@@ -46,9 +47,15 @@ export async function endAction(mouId: string, _prev: EndState, formData: FormDa
     const { ip } = await getRequestMeta();
     const result = await applyEnding(mouId, notice, note.data || null, values.check ?? "", { email: admin.email, ip });
     if (!result.ok) return { values, error: result.error };
+    // The ending is saved. The emails go out after, and a problem with them never undoes it.
+    const toDate = (d: { year: number; month: number; day: number }) => new Date(Date.UTC(d.year, d.month - 1, d.day));
+    const mail = await emailEndingChange(
+      { mouId, kind: "ending", lastDay: toDate(result.value.lastDay), noticeDay: toDate(result.value.notice), emailClient: values.emailClient === "on" },
+      { email: admin.email, ip },
+    );
     revalidatePath(`/admin/mous/${mouId}`);
     revalidatePath("/admin/mous");
-    redirect(`/admin/mous/${mouId}?edited=ending`);
+    redirect(`/admin/mous/${mouId}?edited=${mail === "sent" ? "ending" : mail === "off" ? "endingnomail" : "endingmailfailed"}`);
   } catch (e) {
     if (isRedirect(e)) throw e;
     console.error("ending failed", e);
@@ -60,16 +67,18 @@ export interface CancelEndState {
   error?: string;
 }
 
-// The previous state is required by the form hook but not needed here.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export async function cancelEndingAction(mouId: string, _prev: CancelEndState): Promise<CancelEndState> {
+export async function cancelEndingAction(mouId: string, _prev: CancelEndState, formData: FormData): Promise<CancelEndState> {
   const admin = await requireAdmin();
   try {
     const { ip } = await getRequestMeta();
     const result = await cancelEnding(mouId, { email: admin.email, ip });
     if (!result.ok) return { error: result.error };
+    const mail = await emailEndingChange(
+      { mouId, kind: "cancelled", lastDay: result.value.wasLastDay, emailClient: formData.get("emailClient") === "on" },
+      { email: admin.email, ip },
+    );
     revalidatePath(`/admin/mous/${mouId}`);
-    redirect(`/admin/mous/${mouId}?edited=endingcancelled`);
+    redirect(`/admin/mous/${mouId}?edited=${mail === "sent" ? "endingcancelled" : mail === "off" ? "endingcancellednomail" : "endingcancelledmailfailed"}`);
   } catch (e) {
     if (isRedirect(e)) throw e;
     console.error("cancel ending failed", e);

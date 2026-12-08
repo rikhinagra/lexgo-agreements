@@ -35,6 +35,11 @@ export function EndForm({ mouId, today }: { mouId: string; today: string }) {
         {fieldError("note")}
       </div>
 
+      <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed">
+        <input className="mt-1 h-5 w-5 shrink-0 accent-navy" type="checkbox" name="emailClient" defaultChecked={state.values ? state.values.emailClient === "on" : true} />
+        <span><strong>Email the client a confirmation.</strong> It tells them the notice day and the last day. Your team also gets a short email.</span>
+      </label>
+
       {state.error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800">{state.error}</p> : null}
 
       {preview ? (

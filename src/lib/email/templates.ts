@@ -269,3 +269,74 @@ ${openButton(input.link, "Open LexGo Agreements")}`, TEAM_FOOTER);
   ].join("\n");
   return { subject, html, text };
 }
+
+/** Sent to the client to confirm their notice. It says the notice day, the last day and what happens with the money. */
+export function endingNoticeEmail(input: { company: string; notice: string; lastDay: string }) {
+  const rows: [string, string][] = [
+    ["Agreement", input.company],
+    ["Notice received", input.notice],
+    ["Last day of service", input.lastDay],
+  ];
+  const d = detailRows(rows);
+  const subject = `Your notice to end the agreement with LexGo Solutions`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">We have your notice</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">This is to confirm that we received your notice to end the agreement for <strong>${escapeHtml(input.company)}</strong>. The agreement asks for 30 days' written notice, so the last day of service is <strong>${escapeHtml(input.lastDay)}</strong>.</p>
+${d.html}
+<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Your assistants keep working until the last day, and invoices continue as usual until then. A month that has already been invoiced is not refunded, as set out in the agreement.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">If any of these dates are not what you expect, please reply to this email as soon as you can.</p>`);
+  const text = [
+    `We have your notice`,
+    ``,
+    `This is to confirm that we received your notice to end the agreement for ${input.company}. The agreement asks for 30 days' written notice, so the last day of service is ${input.lastDay}.`,
+    ``,
+    d.text,
+    ``,
+    `Your assistants keep working until the last day, and invoices continue as usual until then. A month that has already been invoiced is not refunded, as set out in the agreement.`,
+    ``,
+    `If any of these dates are not what you expect, please reply to this email as soon as you can.`,
+    ``,
+    CLIENT_FOOTER,
+  ].join("\n");
+  return { subject, html, text };
+}
+
+/** Sent to the client when the planned ending is cancelled. */
+export function endingCancelledEmail(input: { company: string; wasLastDay: string }) {
+  const subject = `Your agreement with LexGo Solutions continues`;
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">Your agreement continues</h1>
+<p style="margin:0 0 16px;font-size:15px;line-height:1.6;">The planned ending of the agreement for <strong>${escapeHtml(input.company)}</strong> has been cancelled. The last day that was planned, ${escapeHtml(input.wasLastDay)}, no longer applies. Your assistants and your invoices carry on as before.</p>
+<p style="margin:0;font-size:13px;line-height:1.6;color:${SLATE};">If this is not what you expect, please reply to this email as soon as you can.</p>`);
+  const text = [
+    `Your agreement continues`,
+    ``,
+    `The planned ending of the agreement for ${input.company} has been cancelled. The last day that was planned, ${input.wasLastDay}, no longer applies. Your assistants and your invoices carry on as before.`,
+    ``,
+    `If this is not what you expect, please reply to this email as soon as you can.`,
+    ``,
+    CLIENT_FOOTER,
+  ].join("\n");
+  return { subject, html, text };
+}
+
+/** Sent to the team when an ending is recorded or cancelled. */
+export function adminEndingEmail(input: { company: string; kind: "ending" | "cancelled"; notice: string | null; lastDay: string; by: string; clientEmailed: boolean; link: string }) {
+  const rows: [string, string][] = [
+    ["Company", input.company],
+    ...(input.notice ? ([["Notice day", input.notice]] as [string, string][]) : []),
+    [input.kind === "ending" ? "Last day of service" : "Planned last day (cancelled)", input.lastDay],
+    ["Recorded by", input.by],
+    ["Client emailed", input.clientEmailed ? "Yes" : "No"],
+  ];
+  const d = detailRows(rows);
+  const subject = input.kind === "ending" ? `${input.company} is ending their agreement` : `${input.company} will carry on after all`;
+  const lead = input.kind === "ending" ? "An agreement has been set to end." : "A planned ending was cancelled. The agreement carries on.";
+  const html = shell(`
+<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;">${escapeHtml(subject)}</h1>
+<p style="margin:0 0 20px;font-size:15px;line-height:1.6;">${escapeHtml(lead)}</p>
+${d.html}
+${openButton(input.link, "Open in LexGo Agreements")}`, TEAM_FOOTER);
+  const text = [subject, ``, lead, ``, d.text, ``, `Open: ${input.link}`, ``, TEAM_FOOTER].join("\n");
+  return { subject, html, text };
+}

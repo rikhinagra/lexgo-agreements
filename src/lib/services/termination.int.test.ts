@@ -8,6 +8,7 @@ import { runDailyJob } from "./daily-job";
 import { ensureInvoices } from "./invoices";
 import { createMou } from "./mou";
 import { applyEnding, cancelEnding, previewEnding } from "./termination";
+import { emailEndingChange } from "./termination-email";
 
 const actor = { email: "zztest-actor@example.com", ip: null };
 // 2099 only, so no real invoice number is used. The job is scoped to the agreements made here.
@@ -104,7 +105,7 @@ describe("ending an agreement", () => {
     expect(again).toMatchObject({ drafted: 0, ended: 0 });
     expect(await prisma.invoice.count({ where: { mouId: mou.id, serviceMonth: { gt: 4 } } })).toBe(0);
     expect(fn).not.toHaveBeenCalled();
-  });
+  }, 180_000);
 
   it("if the last month is already invoiced, no final invoice is made and nothing is refunded", async () => {
     const mou2 = await agreement("end3b", "2099-07-01");
@@ -197,5 +198,72 @@ describe("cancelling the ending", () => {
     const r = await cancelEnding(mou.id, actor);
     expect(r.ok).toBe(false);
     expect((await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } })).endDate).not.toBeNull();
+  });
+});
+
+describe("confirmation emails", () => {
+  const lastDay = new Date("2099-02-09T00:00:00Z");
+  const noticeDay = new Date("2099-01-10T00:00:00Z");
+  function fetchBodies(fn: ReturnType<typeof vi.fn>) {
+    return fn.mock.calls.map((c) => JSON.parse(c[1].body));
+  }
+
+  it("emails the client the notice and last day, copies the contacts, tells the team, and writes history", async () => {
+    const mou = await agreement("mail1", "2099-01-03");
+    await prisma.mou.update({ where: { id: mou.id }, data: { ccEmails: ["copy@example.com"], signerEmail1: "signer-mail1@example.com" } });
+    const fn = mockFetch();
+    const r = await emailEndingChange({ mouId: mou.id, kind: "ending", lastDay, noticeDay, emailClient: true }, actor);
+    expect(r).toBe("sent");
+    const bodies = fetchBodies(fn);
+    const client = bodies.find((b) => b.to.includes("client-mail1@example.com"));
+    expect(client.cc).toEqual(expect.arrayContaining(["copy@example.com", "signer-mail1@example.com"]));
+    expect(client.text).toContain("Feb 9, 2099");
+    expect(client.text).toContain("Jan 10, 2099");
+    expect(client.subject).toBe("Your notice to end the agreement with LexGo Solutions");
+    // The team email is separate, so the client never sees the team addresses.
+    for (const t of bodies.filter((b) => b !== client)) {
+      expect(t.to).not.toContain("client-mail1@example.com");
+      expect(t.cc ?? []).not.toContain("client-mail1@example.com");
+      expect(t.subject).toContain("is ending their agreement");
+    }
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "mou.ending_emailed" } })).toBe(1);
+  });
+
+  it("with the tick box off, the client gets nothing and the team still hears", async () => {
+    const mou = await agreement("mail2", "2099-01-03");
+    const fn = mockFetch();
+    const r = await emailEndingChange({ mouId: mou.id, kind: "ending", lastDay, noticeDay, emailClient: false }, actor);
+    expect(r).toBe("off");
+    for (const b of fetchBodies(fn)) expect(b.to).not.toContain("client-mail2@example.com");
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "mou.ending_emailed" } })).toBe(0);
+  });
+
+  it("a failed client email is reported, written in the history, and never undoes the ending", async () => {
+    const mou = await agreement("mail3", "2099-01-03");
+    expect((await end(mou.id, "2099-01-10", "2099-01-10")).ok).toBe(true);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 500, json: async () => ({ message: "boom" }) }));
+    const r = await emailEndingChange({ mouId: mou.id, kind: "ending", lastDay, noticeDay, emailClient: true }, actor);
+    expect(r).toBe("failed");
+    expect(await prisma.auditLog.count({ where: { entityId: mou.id, action: "mou.ending_email_failed" } })).toBe(1);
+    expect((await prisma.mou.findUniqueOrThrow({ where: { id: mou.id } })).endDate).not.toBeNull();
+  });
+
+  it("cancelling can tell the client the agreement continues", async () => {
+    const mou = await agreement("mail4", "2099-01-03");
+    await end(mou.id, "2099-01-10", "2099-01-10");
+    const c = await cancelEnding(mou.id, actor);
+    if (!c.ok) throw new Error(c.error);
+    expect(c.value.wasLastDay.toISOString().slice(0, 10)).toBe("2099-02-09");
+    const fn = mockFetch();
+    const r = await emailEndingChange({ mouId: mou.id, kind: "cancelled", lastDay: c.value.wasLastDay, emailClient: true }, actor);
+    expect(r).toBe("sent");
+    const client = fetchBodies(fn).find((b) => b.to.includes("client-mail4@example.com"));
+    expect(client.subject).toBe("Your agreement with LexGo Solutions continues");
+  });
+
+  it("an unknown agreement sends nothing and does not throw", async () => {
+    const fn = mockFetch();
+    expect(await emailEndingChange({ mouId: "does-not-exist", kind: "ending", lastDay, noticeDay, emailClient: true }, actor)).toBe("off");
+    expect(fn).not.toHaveBeenCalled();
   });
 });

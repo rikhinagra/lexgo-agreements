@@ -19,10 +19,18 @@ export function CancelEnding({ mouId, lastDay }: { mouId: string; lastDay: strin
         tone="ok"
         onClose={() => setOpen(false)}
         title="Cancel the ending?"
-        description={<p>The agreement will carry on, and the last day ({lastDay}) is removed. You can end it again later.</p>}
+        description={
+          <>
+            <p>The agreement will carry on, and the last day ({lastDay}) is removed. You can end it again later.</p>
+          </>
+        }
       >
         <button type="button" className="btn-outline" onClick={() => setOpen(false)} disabled={pending}>Keep the ending</button>
         <form action={action} className="contents">
+          <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed sm:order-first sm:basis-full">
+            <input className="mt-1 h-5 w-5 shrink-0 accent-navy" type="checkbox" name="emailClient" defaultChecked />
+            <span>Email the client that the agreement carries on.</span>
+          </label>
           <button className="btn-gold" disabled={pending}>{pending ? (<><Spinner /> Working</>) : "Yes, cancel the ending"}</button>
         </form>
       </ConfirmDialog>

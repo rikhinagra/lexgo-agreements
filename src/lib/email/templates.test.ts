@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminInvoiceSentEmail, adminSignedEmail, escapeHtml, invoiceEmail, mouInviteEmail } from "./templates";
+import { adminEndingEmail, adminInvoiceSentEmail, adminSignedEmail, endingCancelledEmail, endingNoticeEmail, escapeHtml, invoiceEmail, mouInviteEmail } from "./templates";
 
 describe("mouInviteEmail", () => {
   const mail = mouInviteEmail({ company: "Spectrum <b>MRI</b> & Co", link: "https://example.com/mou/abc", expiresOn: "Dec 31, 2026" });
@@ -60,5 +60,34 @@ describe("invoice emails", () => {
     const m = adminInvoiceSentEmail({ company: "Acme", number: "INV-1", amount: "$1.00", sentBy: "baba@example.com", to: "c@example.com", link: "https://example.com/x" });
     expect(m.text).toContain("Sent by: baba@example.com");
     expect(m.html).toContain("https://example.com/x");
+  });
+});
+
+describe("ending emails", () => {
+  it("the client confirmation shows the notice day and last day, and keeps wording plain", () => {
+    const m = endingNoticeEmail({ company: "Spectrum <b>MRI</b>", notice: "Dec 7, 2026", lastDay: "Jan 6, 2027" });
+    expect(m.subject).toBe("Your notice to end the agreement with LexGo Solutions");
+    expect(m.text).toContain("Notice received: Dec 7, 2026");
+    expect(m.text).toContain("Last day of service: Jan 6, 2027");
+    expect(m.text).toContain("not refunded");
+    expect(m.html).toContain("Spectrum &lt;b&gt;MRI&lt;/b&gt;");
+    expect(m.html).not.toContain("Spectrum <b>");
+    expect(m.text).not.toMatch(/[\u2014\u2013;]/);
+  });
+  it("the cancel email says the agreement carries on", () => {
+    const m = endingCancelledEmail({ company: "Acme", wasLastDay: "Jan 6, 2027" });
+    expect(m.subject).toBe("Your agreement with LexGo Solutions continues");
+    expect(m.text).toContain("Jan 6, 2027");
+    expect(m.text).not.toMatch(/[\u2014\u2013;]/);
+  });
+  it("the team email says who recorded it and whether the client was emailed", () => {
+    const e = adminEndingEmail({ company: "Acme", kind: "ending", notice: "Dec 7, 2026", lastDay: "Jan 6, 2027", by: "baba@example.com", clientEmailed: false, link: "https://example.com/x" });
+    expect(e.subject).toBe("Acme is ending their agreement");
+    expect(e.text).toContain("Recorded by: baba@example.com");
+    expect(e.text).toContain("Client emailed: No");
+    const c = adminEndingEmail({ company: "Acme", kind: "cancelled", notice: null, lastDay: "Jan 6, 2027", by: "baba@example.com", clientEmailed: true, link: "https://example.com/x" });
+    expect(c.subject).toBe("Acme will carry on after all");
+    expect(c.text).toContain("Client emailed: Yes");
+    expect(c.text).not.toContain("Notice day");
   });
 });
