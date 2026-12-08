@@ -25,13 +25,15 @@ export function CancelEnding({ mouId, lastDay }: { mouId: string; lastDay: strin
           </>
         }
       >
-        <button type="button" className="btn-outline" onClick={() => setOpen(false)} disabled={pending}>Keep the ending</button>
-        <form action={action} className="contents">
-          <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed sm:order-first sm:basis-full">
-            <input className="mt-1 h-5 w-5 shrink-0 accent-navy" type="checkbox" name="emailClient" defaultChecked />
+        <form action={action} className="w-full space-y-5">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-cream px-4 py-3 text-sm leading-relaxed text-navy">
+            <input className="mt-0.5 h-5 w-5 shrink-0 accent-navy" type="checkbox" name="emailClient" defaultChecked />
             <span>Email the client that the agreement carries on.</span>
           </label>
-          <button className="btn-gold" disabled={pending}>{pending ? (<><Spinner /> Working</>) : "Yes, cancel the ending"}</button>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+            <button type="button" className="btn-outline whitespace-nowrap" onClick={() => setOpen(false)} disabled={pending}>Keep the ending</button>
+            <button className="btn-gold whitespace-nowrap" disabled={pending}>{pending ? (<><Spinner /> Working</>) : "Yes, cancel the ending"}</button>
+          </div>
         </form>
       </ConfirmDialog>
     </div>
